@@ -2062,6 +2062,62 @@ RILL_ACCESS_TOKEN = SecretPattern(
 )
 
 
+SCRAPFLY_API_KEY = SecretPattern(
+    id="scrapfly_api_key",
+    name="Scrapfly API Key",
+    description=(
+        "Scrapfly API key — the literal 'scp-live-' or 'scp-test-' prefix"
+        " followed by exactly 32 lowercase hex characters, 41 characters in all."
+        " Passed as the 'key' parameter to the Scrapfly scrape, screenshot and"
+        " extraction APIs and read from SCRAPFLY_API_KEY by the vendor SDKs; it"
+        " bills scrape credits to the owning account. 'scp-test-' keys belong to"
+        " the test environment but are still real credentials."
+    ),
+    provider="scrapfly",
+    severity="high",
+    # Format per the vendor's own leak guard in python-scrapfly: the regex
+    # 'scp-(live|test)-[0-9a-f]{32}' labelled "a real api key, not a placeholder",
+    # with 'scp-(live|test)-0{32}' allowlisted as the placeholder in
+    # .internal-refs-allow; scrapfly-mcp checks the 'scp-' prefix. Independently
+    # authored; no third-party detector consulted.
+    # Source: https://github.com/scrapfly/python-scrapfly/blob/master/scripts/check-internal-refs.sh
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>scp-(?:live|test)-[0-9a-f]{32})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # literal prefix + environment tag + fixed 32 hex carries the precision
+    context_keywords=[
+        "scrapfly",
+        "SCRAPFLY_API_KEY",
+        "SCRAPFLY_KEY",
+        "ScrapflyClient",
+        "api key",
+        "key",
+    ],
+    known_test_values={
+        # The vendor's own allowlisted placeholder (0{32}) plus single-character
+        # and sequential-hex masks. Built by concatenation so no scannable key
+        # literal exists in source.
+        "scp" + "-" + env + "-" + fill * 32
+        for env in ("live", "test")
+        for fill in ("0", "a", "f", "x")
+    }
+    | {
+        "scp" + "-" + env + "-" + "0123456789abcdef" * 2
+        for env in ("live", "test")
+    },
+    recommendation=(
+        "Rotate the API key in the Scrapfly dashboard (Account > API key), then"
+        " update every script, CI job and MCP or SDK config that used it. Review"
+        " usage and billing for scrapes you did not run."
+    ),
+    tags=["data", "scrapfly", "web-scraping", "api-key"],
+)
+
+
 register(
     CLICKHOUSE_CLOUD_API_SECRET_KEY,
     PLANETSCALE_API_TOKEN,
@@ -2144,4 +2200,7 @@ register(
     # 2026-11-20 — Rill access token ('rill_' + usr|svc|dpl|mgc|mgs + '_' +
     # 50-54 base62; per the vendor's own authtoken.go String()).
     RILL_ACCESS_TOKEN,
+    # 2026-12-05 — Scrapfly API key ('scp-live-' / 'scp-test-' + 32 lowercase
+    # hex = 41 chars; per the vendor's own internal-refs leak guard).
+    SCRAPFLY_API_KEY,
 )
