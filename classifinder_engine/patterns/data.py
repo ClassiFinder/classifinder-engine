@@ -2118,6 +2118,57 @@ SCRAPFLY_API_KEY = SecretPattern(
 )
 
 
+CRUNCHY_BRIDGE_API_KEY = SecretPattern(
+    id="crunchy_bridge_api_key",
+    name="Crunchy Bridge API Key",
+    description=(
+        "Crunchy Bridge API key — the literal 'cbkey_' prefix followed by exactly"
+        " 43 base64url characters, 49 characters in all. Sent as a Bearer token"
+        " to the Crunchy Bridge API and read from CRUNCHY_API_KEY by the vendor's"
+        " examples; it is a long-lived account secret that can create, resize and"
+        " destroy managed Postgres clusters and mint short-lived access tokens."
+    ),
+    provider="crunchy_bridge",
+    severity="high",
+    # The 'cbkey_' prefix is enforced by the vendor's own clients (bridge-cli
+    # src/client/client.cr; terraform-provider-crunchybridge
+    # internal/bridgeapi/client.go). The 43-character base64url body is taken
+    # from the vendor's API docs example; older un-prefixed secrets are out of
+    # scope. Independently authored; no third-party detector consulted.
+    # Source: https://docs.crunchybridge.com/api-concepts/getting-started
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>cbkey_[A-Za-z0-9_-]{43})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # literal prefix + fixed 43-char body carries the precision
+    context_keywords=[
+        "crunchybridge",
+        "crunchy bridge",
+        "CRUNCHY_API_KEY",
+        "CB_API_KEY",
+        "application_secret",
+        "Bearer",
+    ],
+    known_test_values={
+        # The key printed in the vendor's own API docs, plus single-character
+        # masks. Built by concatenation so no scannable key literal exists in
+        # source.
+        "cbkey" + "_" + "Z8b1Vob2vx7TbT8Fqlgx" + "UAqZruRBLJRMBJKB_thw4uY",
+    }
+    | {"cbkey" + "_" + fill * 43 for fill in ("0", "a", "x", "X", "_", "-")},
+    recommendation=(
+        "Delete the API key in the Crunchy Bridge dashboard (Account settings >"
+        " API Keys) and create a new one, then update every script, CI job and"
+        " Terraform or CLI config that used it. Review the account's clusters"
+        " and team activity for changes you did not make."
+    ),
+    tags=["data", "crunchy-bridge", "database", "postgres", "api-key"],
+)
+
+
 register(
     CLICKHOUSE_CLOUD_API_SECRET_KEY,
     PLANETSCALE_API_TOKEN,
@@ -2203,4 +2254,8 @@ register(
     # 2026-12-05 — Scrapfly API key ('scp-live-' / 'scp-test-' + 32 lowercase
     # hex = 41 chars; per the vendor's own internal-refs leak guard).
     SCRAPFLY_API_KEY,
+    # 2026-12-06 — Crunchy Bridge API key ('cbkey_' + 43 base64url = 49 chars;
+    # prefix enforced by the vendor's CLI and Terraform provider, width per the
+    # vendor's API docs example).
+    CRUNCHY_BRIDGE_API_KEY,
 )
