@@ -5259,6 +5259,224 @@ CLOUDFLARE_TUNNEL_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# UPSTASH QSTASH
+# ===================================================
+
+UPSTASH_QSTASH_TOKEN = SecretPattern(
+    id="upstash_qstash_token",
+    name="Upstash QStash Token",
+    description=(
+        "Upstash QStash token — standard or URL-safe base64 of a JSON object"
+        " {\"UserID\":\"...\",\"Password\":\"...\"}, so it always starts"
+        " 'eyJVc2VySUQiOi'. Read from QSTASH_TOKEN; it can publish, schedule and"
+        " delete messages on the account's QStash queues. Unlike a JWT it has no"
+        " '.'-separated segments."
+    ),
+    provider="upstash",
+    severity="high",
+    # 'eyJVc2VySUQiOi' is base64 for '{"UserID":' — the token's fixed JSON header,
+    # as shown by the vendor's own dev-server token. Production tokens (UUID user
+    # id + 32-hex password) run ~128 chars; the 100-char floor drops the short
+    # dev-server tokens, which are also listed as known test values.
+    # Pattern attribution: Betterleaks MIT (upstash-qstash-token), secondary
+    # Source: https://upstash.com/docs/qstash/howto/local-development
+    regex=re.compile(
+        r"(?<![A-Za-z0-9+/_-])"
+        r"(?P<secret>eyJVc2VySUQiOi[IJ][A-Za-z0-9+/_-]{100,200}={0,2})"
+        r"(?![A-Za-z0-9+/=_.-])",
+        re.ASCII,
+    ),
+    confidence_base=0.92,
+    entropy_threshold=0.0,  # structural JSON header carries the precision
+    context_keywords=["qstash", "QSTASH_TOKEN", "upstash", "Bearer"],
+    known_test_values={
+        # The vendor's local dev-server token ({"UserID":"defaultUser",
+        # "Password":"defaultPassword"}). Built by concatenation.
+        "eyJVc2VySUQiOiJkZWZhdWx0VXNlciIsIlBhc3N3b3Jk"
+        + "IjoiZGVmYXVsdFBhc3N3b3JkIn0=",
+    },
+    recommendation=(
+        "Roll the QStash token in the Upstash console (QStash > Settings > Reset"
+        " token), update every service that publishes with it, and review the"
+        " QStash logs and schedules for messages you did not send."
+    ),
+    tags=["cloud", "upstash", "qstash", "queue", "api-key"],
+)
+
+
+UPSTASH_QSTASH_SIGNING_KEY = SecretPattern(
+    id="upstash_qstash_signing_key",
+    name="Upstash QStash Signing Key",
+    description=(
+        "Upstash QStash webhook signing key — 'sig_' followed by 27 or 28"
+        " alphanumeric characters, read from QSTASH_CURRENT_SIGNING_KEY /"
+        " QSTASH_NEXT_SIGNING_KEY. Anyone holding it can forge QStash request"
+        " signatures and push arbitrary payloads to the receiving endpoint. The"
+        " 'sig_' prefix is short, so the pattern is context-gated: it reports at"
+        " the default threshold only with a QStash or signing-key keyword nearby."
+    ),
+    provider="upstash",
+    severity="medium",
+    # Context-gated (pattern-tuning-guide Fix 5): confidence_base 0.48 sits below
+    # the default min_confidence 0.5, so a bare 'sig_' identifier stays quiet and
+    # one nearby keyword (+0.02 each) lifts a real key over the line. Depends on
+    # the scanner's +0.02/keyword context boost. Vendor dev-server keys are known
+    # test values.
+    # Pattern attribution: Betterleaks MIT (upstash-qstash-signing-key), secondary
+    # Source: https://upstash.com/docs/qstash/howto/local-development
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>sig_[A-Za-z0-9]{27,28})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.48,
+    entropy_threshold=0.0,
+    context_keywords=[
+        "qstash",
+        "QSTASH_CURRENT_SIGNING_KEY",
+        "QSTASH_NEXT_SIGNING_KEY",
+        "upstash",
+        "signing_key",
+        "signingKey",
+    ],
+    known_test_values={
+        # The vendor's documented local dev-server signing keys. Concatenated.
+        "sig_" + "7kYjw48mhY7kAjqNGcy6cr29RJ6r",
+        "sig_" + "5ZB6DVzB1wjE8S6rZ7eenA8Pdnhs",
+        "sig_" + "7GVPjvuwsfqF65iC8fSrs1dfYruM",
+        "sig_" + "7RvLjqfZBvP5KEUimQCE1pvpLuou",
+    },
+    recommendation=(
+        "Roll the signing keys in the Upstash console (QStash > Signing Keys >"
+        " Roll), deploy the new current/next keys to every receiver, and check the"
+        " receiving endpoint for requests that were not sent by QStash."
+    ),
+    tags=["cloud", "upstash", "qstash", "webhook", "signing-key"],
+)
+
+
+BUILDKITE_AGENT_JOB_TOKEN = SecretPattern(
+    id="buildkite_agent_job_token",
+    name="Buildkite Agent Job Token",
+    description=(
+        "Buildkite agent job token — the literal 'bkaj_' prefix followed by a long"
+        " base64url body (~333 characters). Exposed to each job as"
+        " BUILDKITE_AGENT_ACCESS_TOKEN; it is valid until the job finishes and lets"
+        " the holder act as the agent for that job (annotations, artifacts, meta-data,"
+        " pipeline uploads). Short-lived and job-scoped, so severity is medium."
+    ),
+    provider="buildkite",
+    severity="medium",
+    # Buildkite's docs data file lists the 'bkaj_' prefix as the agent job token
+    # and buildkite/agent redacts it. The vendor does not publish the body width
+    # (~333 observed), so a tolerant 100-400 band is used; the 100-char floor
+    # drops the agent's short test fakes ('bkaj_job-token', 'bkaj_alpacas').
+    # Pattern attribution: Betterleaks MIT (buildkite-service-token), secondary
+    # Source: https://github.com/buildkite/docs/blob/main/data/content/buildkite_tokens.yaml
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>bkaj_[A-Za-z0-9_-]{100,400})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.93,
+    entropy_threshold=0.0,  # literal prefix + long body carries the precision
+    context_keywords=["buildkite", "BUILDKITE_AGENT_ACCESS_TOKEN", "buildkite-agent", "agent"],
+    known_test_values={"bkaj_" + fill * 333 for fill in ("0", "a", "x", "X", "_", "-")},
+    recommendation=(
+        "Cancel the job (the token expires when the job ends) and rotate any"
+        " secrets the job could reach. Find out how the token reached logs or"
+        " artifacts — e.g. an 'env' dump — and stop it from being printed."
+    ),
+    tags=["cloud", "buildkite", "ci", "agent-token"],
+)
+
+
+# ===================================================
+# BLYNK (IoT)
+# ===================================================
+
+BLYNK_DEVICE_ACCESS_TOKEN = SecretPattern(
+    id="blynk_device_access_token",
+    name="Blynk Device Access Token",
+    description=(
+        "Blynk device auth token (32 base64url characters) in the token= parameter"
+        " of a blynk.cloud HTTPS device API URL"
+        " (https://<region.>blynk.cloud/external/api/<op>?token=...). The token"
+        " gives full read and write control of the device's datastreams, so a"
+        " leaked URL lets anyone read sensors or drive actuators."
+    ),
+    provider="blynk",
+    severity="medium",
+    # The blynk.cloud host + /external/api/ path + token= parameter is the
+    # anchor; the 32-character body is the device auth token. Unlike Nosey
+    # Parker's np.blynk.1 a trailing '&' is not required.
+    # Pattern attribution: Nosey Parker Apache-2.0 (np.blynk.1), secondary
+    # Format per https://docs.blynk.io/en/blynk.cloud/device-https-api/get-datastream-value
+    regex=re.compile(
+        r"(?<![A-Za-z0-9.-])"
+        r"(?:[a-z0-9-]+\.)?blynk\.cloud/external/api/[A-Za-z/]{1,40}\?"
+        r"(?:[^\s\"'<>#&]{0,100}&){0,10}"
+        r"token=(?P<secret>[A-Za-z0-9_-]{32})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.90,
+    entropy_threshold=0.0,  # host + path + parameter carry the precision
+    context_keywords=["blynk", "BLYNK_AUTH_TOKEN", "BLYNK_TEMPLATE_ID", "datastream"],
+    known_test_values={fill * 32 for fill in ("0", "a", "x", "X", "_", "-")},
+    recommendation=(
+        "Regenerate the device auth token in the Blynk console (Device > Device"
+        " info > Auth token), flash or provision the device with the new token, and"
+        " remove the URL from scripts, dashboards and logs."
+    ),
+    tags=["cloud", "blynk", "iot", "device-token"],
+)
+
+
+# ===================================================
+# THINGSBOARD (IoT)
+# ===================================================
+
+THINGSBOARD_PROVISION_CREDENTIALS = SecretPattern(
+    id="thingsboard_provision_credentials",
+    name="ThingsBoard Provision Device Key/Secret",
+    description=(
+        "ThingsBoard device-profile provisioning credential — the 20-character"
+        " lowercase base36 value of a provisionDeviceKey or provisionDeviceSecret"
+        " field (JSON, Python dict or config). Embedded in device firmware; the pair"
+        " lets anyone register new devices into the tenant's device profile and"
+        " receive device credentials. Only auto-generated 20-character values match;"
+        " the docs' PUT_PROVISION_KEY_HERE placeholders do not."
+    ),
+    provider="thingsboard",
+    severity="medium",
+    # The ThingsBoard UI auto-generates both values with generateSecret(20)
+    # (Math.random().toString(36) → [a-z0-9]); the field name anchors the match.
+    # Request field names per https://thingsboard.io/docs/reference/mqtt-api/provisioning/
+    # Pattern attribution: Nosey Parker Apache-2.0 (np.thingsboard.2/.3), secondary
+    # Source: https://github.com/thingsboard/thingsboard/blob/master/ui-ngx/src/app/modules/home/components/profile/device-profile-provision-configuration.component.ts
+    regex=re.compile(
+        r"(?i:provision_?device_?(?:key|secret))[\"']?\s*[:=]\s*[\"']"
+        r"(?P<secret>[a-z0-9]{20})"
+        r"[\"']",
+        re.ASCII,
+    ),
+    confidence_base=0.88,
+    entropy_threshold=0.0,  # field-name anchored; fixed-width generated body
+    context_keywords=["thingsboard", "provision", "deviceName", "credentialsType"],
+    known_test_values={fill * 20 for fill in ("0", "a", "x")},
+    recommendation=(
+        "Generate a new provision device key and secret in the ThingsBoard device"
+        " profile (Device provisioning tab), update the firmware or provisioning"
+        " script, and review the profile's devices for ones you did not register."
+    ),
+    tags=["cloud", "thingsboard", "iot", "provisioning"],
+)
+
+
 register(
     AWS_ACCESS_KEY,
     AWS_SECRET_KEY,
@@ -5445,4 +5663,19 @@ register(
     # 2026-12-08 — Cloudflare Tunnel token (standard base64 of cloudflared's
     # {"a","s","t"} TunnelToken JSON, 'eyJhIjoi' head; per connection.go).
     CLOUDFLARE_TUNNEL_TOKEN,
+    # 2026-12-07 — Upstash QStash token (base64 of {"UserID":...,"Password":...};
+    # structural 'eyJVc2VySUQiOi' prefix, per the vendor's local-development docs).
+    UPSTASH_QSTASH_TOKEN,
+    # 2026-12-07 — Upstash QStash signing key ('sig_' + 27-28 alphanumeric;
+    # context-gated on qstash / signing-key keywords, base 0.48).
+    UPSTASH_QSTASH_SIGNING_KEY,
+    # 2026-12-07 — Buildkite agent job token ('bkaj_' + 100-400 base64url;
+    # prefix per the vendor's docs token table, tolerant width).
+    BUILDKITE_AGENT_JOB_TOKEN,
+    # 2026-12-07 — Blynk device auth token (32 base64url) in a blynk.cloud
+    # /external/api/ URL ?token= parameter; per the vendor's HTTPS API docs.
+    BLYNK_DEVICE_ACCESS_TOKEN,
+    # 2026-12-07 — ThingsBoard device-provisioning key/secret (20 lowercase
+    # base36 under a provisionDeviceKey / provisionDeviceSecret key).
+    THINGSBOARD_PROVISION_CREDENTIALS,
 )
