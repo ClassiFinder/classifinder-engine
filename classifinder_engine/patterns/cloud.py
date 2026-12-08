@@ -5202,6 +5202,63 @@ NAVER_CLOUD_IAM_ACCESS_KEY_SECRET = SecretPattern(
 )
 
 
+CLOUDFLARE_TUNNEL_TOKEN = SecretPattern(
+    id="cloudflare_tunnel_token",
+    name="Cloudflare Tunnel Token",
+    description=(
+        "Cloudflare Tunnel (cloudflared) token — standard base64 of the JSON"
+        " object {\"a\": account tag, \"s\": tunnel secret, \"t\": tunnel UUID},"
+        " so every token starts with the literal 'eyJhIjoi' (base64 of '{\"a\":\"')."
+        " A typical token is 180 characters ending in '='; longer tunnel secrets"
+        " and the optional endpoint field make it longer. Passed to"
+        " 'cloudflared tunnel run --token' or 'cloudflared service install'; anyone"
+        " holding it can run the tunnel and serve traffic for its hostnames."
+    ),
+    provider="cloudflare",
+    severity="critical",
+    # cloudflared's TunnelToken struct marshals AccountTag "a", TunnelSecret
+    # "s", TunnelID "t" and optional Endpoint "e" in that order, and Encode()
+    # returns base64.StdEncoding of the JSON, hence the fixed 'eyJhIjoi' head.
+    # The vendor docs call the 'eyJ...' token a credential to rotate if leaked
+    # (https://developers.cloudflare.com/tunnel/advanced/tunnel-tokens/).
+    # Independently authored; no third-party detector consulted.
+    # Source: https://github.com/cloudflare/cloudflared/blob/master/connection/connection.go
+    regex=re.compile(
+        r"(?<![A-Za-z0-9+/])"
+        r"(?P<secret>eyJhIjoi[A-Za-z0-9+/]{168,400}={0,2})"
+        r"(?![A-Za-z0-9+/=])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # fixed JSON-object head + >=176-char body carries the precision
+    context_keywords=[
+        "cloudflared",
+        "cloudflare",
+        "tunnel",
+        "TUNNEL_TOKEN",
+        "--token",
+        "service install",
+        "argotunnel",
+    ],
+    known_test_values={
+        # All-zero account tag, secret and tunnel ID run through the vendor's
+        # Encode() scheme. Built by concatenation so no scannable token literal
+        # exists in source.
+        "eyJhIjoi" + "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAi"
+        + "LCJzIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQT0i"
+        + "LCJ0IjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAwIn0=",
+    },
+    recommendation=(
+        "Refresh the tunnel's token in the Cloudflare dashboard (the tunnel's"
+        " settings) or rotate its tunnel secret via the API, then update every"
+        " cloudflared service, container and CI"
+        " secret that used it. Review the tunnel's connectors and the account's"
+        " audit log for connections you did not start."
+    ),
+    tags=["cloud", "cloudflare", "tunnel", "cloudflared"],
+)
+
+
 register(
     AWS_ACCESS_KEY,
     AWS_SECRET_KEY,
@@ -5385,4 +5442,7 @@ register(
     # 2026-11-23 — Naver Cloud IAM access key secret ('ncp_iam_' + 6 upper +
     # 28 alnum; prefix and width per the vendor's Create Access Key API docs).
     NAVER_CLOUD_IAM_ACCESS_KEY_SECRET,
+    # 2026-12-08 — Cloudflare Tunnel token (standard base64 of cloudflared's
+    # {"a","s","t"} TunnelToken JSON, 'eyJhIjoi' head; per connection.go).
+    CLOUDFLARE_TUNNEL_TOKEN,
 )
