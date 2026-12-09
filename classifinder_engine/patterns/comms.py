@@ -2823,6 +2823,63 @@ POWER_AUTOMATE_WEBHOOK_SAS_URL = SecretPattern(
 
 
 # ===================================================
+# WECOM (WECHAT WORK) GROUP ROBOT WEBHOOK
+# ===================================================
+# Like SLACK_WEBHOOK_URL and TEAMS_WEBHOOK_URL, the secret group is the WHOLE
+# URL: the fixed qyapi.weixin.qq.com host + /cgi-bin/webhook/ path is the
+# anchor, and the 8-4-4-4-12 'key' query value is the robot's call credential.
+# The same key drives both the 'send' and 'upload_media' endpoints. Real keys
+# look like lowercase-hex UUIDs, but the vendor's examples are partly masked
+# with non-hex letters, so the body is alphanumeric. Independently authored;
+# no third-party detector consulted.
+
+WECOM_WEBHOOK_URL = SecretPattern(
+    id="wecom_webhook_url",
+    name="WeCom (WeChat Work) Group Robot Webhook URL",
+    description=(
+        "WeCom (WeChat Work) group robot webhook URL on"
+        " 'qyapi.weixin.qq.com/cgi-bin/webhook/send' or '/upload_media' with an"
+        " 8-4-4-4-12 'key' query value. Anyone holding the URL can post"
+        " messages and files into the group chat."
+    ),
+    provider="tencent",
+    severity="medium",
+    # Format per https://developer.work.weixin.qq.com/document/path/91770
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>https?://qyapi\.weixin\.qq\.com/cgi-bin/webhook/"
+        r"(?:send|upload_media)\?key="
+        r"[A-Za-z0-9]{8}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{12})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # host + webhook path + 8-4-4-4-12 key are the anchor
+    context_keywords=["wecom", "wechat", "weixin", "qyapi", "webhook", "robot"],
+    known_test_values={
+        # The vendor doc's own masked example key, plus all-zero / all-x
+        # placeholders, on both endpoints. Split so no contiguous URL literal
+        # is committed to the public engine repo.
+        "https://qyapi.weixin" + ".qq.com/cgi-bin/webhook/" + _path + "?key=" + _key
+        for _path in ("send", "upload_media")
+        for _key in (
+            "693a91f6-7xxx-4bc4" + "-97a0-0ec2sifa5aaa",
+            "00000000-0000-0000" + "-0000-000000000000",
+            "xxxxxxxx-xxxx-xxxx" + "-xxxx-xxxxxxxxxxxx",
+        )
+    },
+    recommendation=(
+        "Remove the group robot (or re-create it) in the WeCom group chat's"
+        " robot settings so the old webhook key stops working, then update"
+        " every caller with the new URL. Keep the webhook address out of code,"
+        " docs and public repositories; anyone holding it can post spam or"
+        " phishing messages into the group."
+    ),
+    tags=["comms", "tencent", "wecom", "wechat-work", "webhook"],
+)
+
+
+# ===================================================
 # MIRO OAUTH ACCESS / REFRESH TOKEN — 'eyJtaXJvLm9yaWdpbiI6' (2026-10-06)
 # ===================================================
 
@@ -3393,4 +3450,8 @@ register(
     # 2026-11-10 — SMTP2GO API key ('api-' + 32 alnum; format per the vendor's
     # own Go SDK validator; context-gated on an SMTP2GO label).
     SMTP2GO_API_KEY,
+    # 2026-12-09 — WeCom (WeChat Work) group robot webhook URL (whole-URL
+    # secret on qyapi.weixin.qq.com, like Slack / Teams; format per the
+    # vendor's own group-robot docs).
+    WECOM_WEBHOOK_URL,
 )
