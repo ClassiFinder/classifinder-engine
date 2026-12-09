@@ -2315,6 +2315,51 @@ CARDANO_SIGNING_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# INFURA
+# ===================================================
+
+INFURA_API_KEY = SecretPattern(
+    id="infura_api_key",
+    name="Infura API Key",
+    description=(
+        "Infura (MetaMask Developer) API key — 32 lowercase hex characters in an"
+        " Infura endpoint URL such as https://mainnet.infura.io/v3/<key> or"
+        " wss://<network>.infura.io/ws/v3/<key>. The key bills requests to the"
+        " project's quota; leaked keys are used to drain request credits. Only the"
+        " host-anchored URL form is detected, since a bare 32-hex string is"
+        " indistinguishable from an MD5 hash."
+    ),
+    provider="infura",
+    severity="medium",
+    # The <network>.infura.io/v3/ (and /ws/v3/) endpoint path is the anchor and the
+    # 32-hex project id the key. The ethers.js shared default project id is a known
+    # test value.
+    # Pattern attribution: Betterleaks MIT (infura-api-key), secondary
+    # Format per https://docs.infura.io/
+    regex=re.compile(
+        r"(?<![A-Za-z0-9.-])"
+        r"(?:[a-z0-9-]+\.){1,4}infura\.io/(?:ws/)?v3/"
+        r"(?P<secret>[0-9a-f]{32})"
+        r"(?![0-9A-Za-z])",
+        re.ASCII,
+    ),
+    confidence_base=0.90,
+    entropy_threshold=0.0,  # host + versioned path carry the precision
+    context_keywords=["infura", "INFURA_API_KEY", "INFURA_PROJECT_ID", "ethereum", "web3", "rpc"],
+    known_test_values={
+        # ethers.js InfuraProvider's shared default project id. Concatenated.
+        "84842078b09946638c03" + "157f83405213",
+    }
+    | {fill * 32 for fill in ("0", "a", "f")},
+    recommendation=(
+        "Delete or regenerate the key in the Infura / MetaMask Developer dashboard,"
+        " restrict the new key with allowlists (origins, contract addresses) and a"
+        " daily request cap, and keep it out of client bundles."
+    ),
+    tags=["payment", "infura", "crypto", "blockchain", "rpc", "api-key"],
+)
+
 
 register(
     STRIPE_LIVE_SECRET_KEY,
@@ -2393,4 +2438,7 @@ register(
     NOSTR_NSEC_PRIVATE_KEY,
     BIP32_EXTENDED_PRIVATE_KEY,
     CARDANO_SIGNING_KEY,
+    # 2026-12-07 — Infura API key (32 lowercase hex) in an *.infura.io/v3/ or
+    # /ws/v3/ endpoint URL; the bare keyword-gated form is out of scope.
+    INFURA_API_KEY,
 )

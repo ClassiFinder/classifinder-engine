@@ -1518,6 +1518,56 @@ GITALK_V1_GITHUB_OAUTH_CLIENT_SECRET = SecretPattern(
 )
 
 
+# ===================================================
+# GRADLE
+# ===================================================
+
+GRADLE_REPOSITORY_CREDENTIALS = SecretPattern(
+    id="gradle_repository_credentials",
+    name="Gradle Hardcoded Repository Credentials",
+    description=(
+        "Hardcoded password in a Gradle repository credentials { } block, in Groovy"
+        " (password 'x') or Kotlin DSL (password = \"x\") form. Usually a Maven /"
+        " Artifactory / Nexus / GitHub Packages publish token, so a leak is a"
+        " supply-chain risk. Interpolated values ('$' / '${...}') and property or"
+        " environment lookups (findProperty, System.getenv, providers.*) are not"
+        " quoted literals and do not match; common placeholders are excluded."
+    ),
+    provider="gradle",
+    severity="high",
+    # A free-form password: the credentials { ... password <literal> } structure is
+    # the anchor (fuzzy), so confidence_base is 0.70 and the FP wordlist applies.
+    # The password must be a quoted literal of 6-128 chars with no '$'; lookups and
+    # interpolations therefore fall out, and a lookahead drops placeholders. The
+    # block scan stops at any brace, so a '${...}' earlier in the same block hides
+    # the password (accepted: keeps the regex free of overlapping alternation).
+    # Pattern attribution: Nosey Parker Apache-2.0 (np.gradle.1), secondary
+    # Format per https://docs.gradle.org/current/userguide/declaring_repositories_basics.html
+    regex=re.compile(
+        r"\bcredentials\s*(?:\([A-Za-z0-9_.:]{0,60}\)\s*)?\{"
+        r"[^{}]{0,400}?"
+        r"\bpassword\s*(?:=\s*)?(?P<q>[\"'])"
+        r"(?!(?i:password|your[_-]?password|some[_-]?password|my[_-]?password"
+        r"|changeme|change[_-]?me|secret|pass(?:wd)?|<[^>\"']*>|\*+|x+|\.\.\.+)[\"'])"
+        r"(?P<secret>[^\"'$\r\n\\]{6,128})"
+        r"(?P=q)",
+        re.ASCII,
+    ),
+    confidence_base=0.70,
+    entropy_threshold=0.0,
+    context_keywords=["username", "maven", "repositories", "publishing", "gradle", "url"],
+    known_test_values=set(),
+    recommendation=(
+        "Revoke the token or password at the repository (Artifactory, Nexus, GitHub"
+        " Packages, ...) and issue a new one. Do not hardcode it: read it from"
+        " ~/.gradle/gradle.properties or the environment, e.g."
+        " credentials(PasswordCredentials::class) or"
+        " providers.gradleProperty(\"repoPassword\")."
+    ),
+    tags=["vcs", "gradle", "maven", "registry", "password"],
+)
+
+
 register(
     GITHUB_PAT_CLASSIC,
     GITHUB_PAT_FINE_GRAINED,
@@ -1575,4 +1625,7 @@ register(
     # hex), structurally anchored on 'new Gitalk({' + the clientSecret key.
     # Fixes misattribution of these blocks as azure_ad_client_secret.
     GITALK_V1_GITHUB_OAUTH_CLIENT_SECRET,
+    # 2026-12-07 — Gradle hardcoded repository password in a credentials { }
+    # block (Groovy or Kotlin DSL); interpolations and lookups excluded.
+    GRADLE_REPOSITORY_CREDENTIALS,
 )

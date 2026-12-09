@@ -1957,6 +1957,51 @@ LARAVEL_SANCTUM_PERSONAL_ACCESS_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# MAPTILER
+# ===================================================
+
+MAPTILER_API_KEY = SecretPattern(
+    id="maptiler_api_key",
+    name="MapTiler API Key",
+    description=(
+        "MapTiler API key (20 alphanumeric characters) in the key= parameter of a"
+        " maptiler.com URL, e.g. https://api.maptiler.com/maps/streets-v2/style.json"
+        "?key=.... MapTiler keys are browser-side and usually origin-restricted, but"
+        " an unrestricted leaked key lets others bill map loads to the account."
+    ),
+    provider="maptiler",
+    severity="low",
+    # The maptiler.com host + key= query parameter anchor the match; the 20-char
+    # body matches MapTiler's own public MapLibre demo key, whose
+    # 'get_your_own_' marker keeps it from matching.
+    # Pattern attribution: Betterleaks MIT (maptiler-api-key-url), secondary
+    # Format per https://docs.maptiler.com/guides/developer/credentials/api-key/
+    regex=re.compile(
+        r"(?<![A-Za-z0-9.-])"
+        r"(?:[a-z0-9-]+\.){0,3}maptiler\.com/[^\s\"'<>?#]{0,200}\?"
+        r"(?:[^\s\"'<>#&]{0,100}&){0,10}"
+        r"key=(?P<secret>[A-Za-z0-9]{20})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.90,
+    entropy_threshold=0.0,  # host + parameter carry the precision
+    context_keywords=["maptiler", "MAPTILER_KEY", "MAPTILER_API_KEY", "maplibre", "style.json"],
+    known_test_values={
+        # MapTiler's public MapLibre demo key. Concatenated.
+        "get_your_own_" + "OpIi9ZULNHzrESv6T2vL",
+    }
+    | {fill * 20 for fill in ("0", "a", "x", "X")},
+    recommendation=(
+        "Delete or regenerate the key in the MapTiler Cloud account (Account >"
+        " Keys), then restrict the new key to your site's origins (Allowed HTTP"
+        " origins) so a copied key cannot be used elsewhere."
+    ),
+    tags=["identity", "maptiler", "geospatial", "maps", "api-key"],
+)
+
+
 register(
     ATLASSIAN_API_TOKEN,
     ONEPASSWORD_SECRET_KEY,
@@ -2031,4 +2076,7 @@ register(
     # alphanumeric + 8 lowercase-hex CRC32; per the vendor's own
     # HasApiTokens::generateTokenString() / createToken()).
     LARAVEL_SANCTUM_PERSONAL_ACCESS_TOKEN,
+    # 2026-12-07 — MapTiler API key (20 alphanumeric) in a maptiler.com URL
+    # key= parameter; per the vendor's API-key docs.
+    MAPTILER_API_KEY,
 )

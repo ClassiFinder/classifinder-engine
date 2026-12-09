@@ -2228,6 +2228,57 @@ ONYX_SCIM_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# ANTHROPIC OAUTH REFRESH TOKEN (Claude subscription OAuth, distinct from sk-ant-api*)
+# ===================================================
+
+ANTHROPIC_OAUTH_REFRESH_TOKEN = SecretPattern(
+    id="anthropic_oauth_refresh_token",
+    name="Anthropic OAuth Refresh Token",
+    description=(
+        "Anthropic OAuth refresh token — the literal 'sk-ant-ort01-' prefix followed"
+        " by 80 or more base64url characters. Issued by the Claude subscription OAuth"
+        " flow and stored as the refreshToken in Claude Code's credentials file; it"
+        " can mint new access tokens for the account until it is revoked, so a leak"
+        " grants ongoing use of the user's Claude subscription."
+    ),
+    provider="anthropic",
+    severity="critical",
+    # Distinct from anthropic_api_key (sk-ant-api<NN>-) and anthropic_admin_api_key
+    # (sk-ant-admin01-): neither matches 'sk-ant-ort01-'. Anthropic does not publish
+    # the body width; sibling keys run ~95 chars, so the body is bounded at 80-200
+    # and a base64url guard on both sides keeps longer runs out.
+    # Pattern attribution: Betterleaks MIT (anthropic-oauth-refresh-token), secondary
+    # Source: https://github.com/gitleaks/gitleaks/issues/2158
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>sk-ant-ort01-[A-Za-z0-9_-]{80,200})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.97,
+    entropy_threshold=0.0,  # literal versioned prefix carries the precision
+    context_keywords=[
+        "anthropic",
+        "claude",
+        "refreshToken",
+        "refresh_token",
+        "claudeAiOauth",
+        "credentials.json",
+    ],
+    # Single-character masks. Built by concatenation so no scannable token
+    # literal exists in source.
+    known_test_values={"sk-ant-" + "ort01-" + fill * 95 for fill in ("0", "a", "x", "X", "_", "-")},
+    recommendation=(
+        "Sign out of Claude Code (/logout) or revoke the session from your Claude"
+        " account settings so the refresh token is invalidated, then sign in again."
+        " Remove the credentials file from any repository, image or backup it leaked"
+        " into and review the account for usage you do not recognise."
+    ),
+    tags=["ai", "anthropic", "llm", "oauth", "refresh-token"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2315,4 +2366,7 @@ register(
     # 2026-11-14 — Onyx SCIM token ('onyx_scim_' + optional '<tenant>.' + 64
     # base64url; format per the vendor's own scim/auth.py).
     ONYX_SCIM_TOKEN,
+    # 2026-12-07 — Anthropic OAuth refresh token ('sk-ant-ort01-' + 80-200
+    # base64url; the Claude Code credentials-file refreshToken).
+    ANTHROPIC_OAUTH_REFRESH_TOKEN,
 )

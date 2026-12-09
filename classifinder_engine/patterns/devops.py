@@ -4508,6 +4508,50 @@ CLOUDSMITH_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# TUIST
+# ===================================================
+
+TUIST_API_TOKEN = SecretPattern(
+    id="tuist_api_token",
+    name="Tuist API Token",
+    description=(
+        "Tuist account token — 'tuist_' + a lowercase UUID + '_' + 28 characters of"
+        " standard base64 (20 random bytes, ending in '='), 71 characters in all."
+        " Read from TUIST_TOKEN by the Tuist CLI; it carries the account's cache and"
+        " project scopes, so a leak lets someone read or poison the remote build cache."
+    ),
+    provider="tuist",
+    severity="high",
+    # The vendor's own open-source server builds the token as
+    # "tuist_#{token.id}_#{Base64.encode(:crypto.strong_rand_bytes(20))}" with a
+    # UUIDv7 primary key. Other tuist_<scope>_ tokens lack the UUID shape and do
+    # not match. Independently authored from the vendor source.
+    # Source: https://github.com/tuist/tuist/blob/main/server/lib/tuist/accounts.ex
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>tuist_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+        r"_[A-Za-z0-9+/]{27}=)"
+        r"(?![A-Za-z0-9+/=])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # literal prefix + UUID + fixed-width base64 body
+    context_keywords=["tuist", "TUIST_TOKEN", "TUIST_CONFIG_TOKEN", "Bearer"],
+    # Single-character masks, built by concatenation.
+    known_test_values={
+        "tuist_" + "00000000-0000-0000-0000-000000000000" + "_" + fill * 27 + "="
+        for fill in ("0", "A", "a", "x", "X")
+    },
+    recommendation=(
+        "Revoke the token in the Tuist dashboard or with the tuist CLI and create"
+        " a new one, then update the CI secret that held it."
+        " Review the account's remote cache for artifacts you did not upload."
+    ),
+    tags=["devops", "tuist", "ci", "build-cache", "api-key"],
+)
+
+
 register(
     # Part 2.1 — DevOps / CI-CD / Observability
     DATABRICKS_API_TOKEN,
@@ -4684,4 +4728,7 @@ register(
     # 2026-11-22 — Cloudsmith API key ('csa_'/'CSA_' + 30 hex + 6-char
     # checksum = 40 chars; per the vendor's own CLI redaction rule).
     CLOUDSMITH_API_KEY,
+    # 2026-12-07 — Tuist account token ('tuist_' + UUIDv7 + '_' + 27 base64 +
+    # '=' = 71 chars; per the vendor's own server create_account_token).
+    TUIST_API_TOKEN,
 )
