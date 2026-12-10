@@ -2002,6 +2002,61 @@ MAPTILER_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# LIGHTFIELD API KEY — 'sk_lf_<version>_' (2026-12-10)
+# ===================================================
+# Lightfield (AI-native CRM) API key: the literal 'sk_lf_' prefix, a single
+# version digit and '_', then 64 base64url characters, 72 characters in total
+# for the current '0' version. Sent as 'Authorization: Bearer' to
+# api.lightfield.app; usually stored as LIGHTFIELD_API_KEY. The vendor docs
+# publish the 'sk_lf_' prefix; the 64-character base64url body was measured
+# on public samples. The version digit is matched as \d so a future key
+# version is still detected. Underscores keep it disjoint from Langfuse's
+# hyphenated 'sk-lf-' secret key. Independently authored; no third-party
+# detector consulted.
+
+LIGHTFIELD_API_KEY = SecretPattern(
+    id="lightfield_api_key",
+    name="Lightfield API Key",
+    description=(
+        "Lightfield CRM API key — the literal 'sk_lf_' prefix, a version digit"
+        " and '_', then 64 base64url characters. Grants API access to the"
+        " workspace's CRM records (accounts, contacts, opportunities, notes)"
+        " within the key's scopes."
+    ),
+    provider="lightfield",
+    severity="critical",
+    # Source: https://docs.lightfield.app/using-the-api/leaked-api-key-remediation/
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>sk_lf_\d_[A-Za-z0-9_-]{64})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'sk_lf_<digit>_' prefix plus the fixed 64-char body is the anchor
+    context_keywords=[
+        "lightfield",
+        "LIGHTFIELD_API_KEY",
+        "api.lightfield.app",
+        "bearer",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no whole key-shaped
+        # literal sits in source.
+        "sk_" + "lf_" + "0_" + fill * 64
+        for fill in ("x", "X", "0", "a", "A")
+    },
+    recommendation=(
+        "Revoke this key in Lightfield (Settings > API keys) and create a"
+        " replacement with only the scopes the integration needs. Review the"
+        " workspace's CRM records and API activity for changes made during the"
+        " exposure window, and move the key into a secrets manager."
+    ),
+    tags=["identity", "lightfield", "crm", "api-key"],
+)
+
+
 register(
     ATLASSIAN_API_TOKEN,
     ONEPASSWORD_SECRET_KEY,
@@ -2079,4 +2134,8 @@ register(
     # 2026-12-07 — MapTiler API key (20 alphanumeric) in a maptiler.com URL
     # key= parameter; per the vendor's API-key docs.
     MAPTILER_API_KEY,
+    # 2026-12-10 — Lightfield CRM API key ('sk_lf_' + version digit + '_' +
+    # 64 base64url; prefix per the vendor's own docs, width measured on
+    # public samples; disjoint from Langfuse's hyphenated 'sk-lf-').
+    LIGHTFIELD_API_KEY,
 )
