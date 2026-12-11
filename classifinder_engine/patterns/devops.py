@@ -4552,6 +4552,78 @@ TUIST_API_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# APOLLO GRAPHOS GRAPH API KEY — 'service:<graph-id>:<22>' (2026-12-11)
+# ===================================================
+# Apollo GraphOS graph API key: the literal 'service:' prefix, the graph id,
+# ':' and a 22-character secret. Read from APOLLO_KEY by Apollo Router, Apollo
+# Server and the Rover CLI (or passed as --key=). The vendor's Rover docs print
+# one full example and the GraphOS docs state that graph keys start with
+# 'service:'. 'service:' alone is a generic word (docker-compose, Kubernetes,
+# URNs), so the whole three-part shape with boundaries on both sides is the
+# anchor, not the prefix.
+#
+# Inferences, not documented rules:
+#   - Graph-id charset and length. Apollo does not publish them; the docs only
+#     show examples (docs-example-graph, my-graph, MyGraph). A leading letter
+#     plus up to 63 of [A-Za-z0-9_-] is a conservative reading.
+#   - The 22-character width rests on the single vendor example (22 base64url
+#     characters = 16 random bytes unpadded); '-' and '_' in the tail follow
+#     from that base64url reading. Treated as fixed; do not widen.
+#   - The tail must contain both an upper- and a lowercase letter. A random
+#     22-character base64url string fails that about once in 50,000, while
+#     identifier-shaped values ('service:web:container_name_1234567') always do.
+#
+# Personal ('user:') keys are not matched: the vendor publishes no format for
+# them. Subgraph keys ('ak_v2_') are a different shape and a separate pattern.
+# confidence_base is 0.88: above the 0.85 FP-wordlist gate (graph ids often
+# contain 'test' or 'demo'), below the 0.90 prefix-anchored bar because of the
+# inferences above. Independently authored; no third-party detector consulted.
+
+APOLLO_GRAPH_API_KEY = SecretPattern(
+    id="apollo_graph_api_key",
+    name="Apollo GraphOS Graph API Key",
+    description=(
+        "Apollo GraphOS graph API key — the literal 'service:' prefix, the graph"
+        " id, ':' and a 22-character base64url secret. Set as APOLLO_KEY for"
+        " Apollo Router, Apollo Server and the Rover CLI; lets the holder fetch"
+        " and publish the graph's schemas and send it operation metrics."
+    ),
+    provider="apollo",
+    severity="high",
+    # Source: https://www.apollographql.com/docs/rover/v0/apollo-cli
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_.:/-])"
+        r"(?P<secret>service:[A-Za-z][A-Za-z0-9_-]{0,63}:"
+        r"(?=[a-z0-9_-]*[A-Z])(?=[A-Z0-9_-]*[a-z])[A-Za-z0-9_-]{22})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.88,
+    entropy_threshold=0.0,  # the full 'service:<graph-id>:<22>' shape is the anchor
+    context_keywords=[
+        "APOLLO_KEY",
+        "apollo",
+        "graphos",
+        "rover",
+        "studio",
+        "supergraph",
+    ],
+    known_test_values={
+        # The example printed in the vendor's Rover docs. Built by
+        # concatenation so no whole key-shaped literal sits in source.
+        "service:" + "docs-example-graph:" + "NYKgCqwfCyYPIm84WVXCdw",
+    },
+    recommendation=(
+        "Revoke this key in GraphOS Studio (the graph's Settings > API Keys) and"
+        " create a replacement, then update APOLLO_KEY wherever the router,"
+        " server or CI job reads it. Check the graph's schema publish history"
+        " for changes you did not make, and keep the key in a secrets manager."
+    ),
+    tags=["devops", "apollo", "graphql", "graphos", "api-key"],
+)
+
+
 register(
     # Part 2.1 — DevOps / CI-CD / Observability
     DATABRICKS_API_TOKEN,
@@ -4731,4 +4803,8 @@ register(
     # 2026-12-07 — Tuist account token ('tuist_' + UUIDv7 + '_' + 27 base64 +
     # '=' = 71 chars; per the vendor's own server create_account_token).
     TUIST_API_TOKEN,
+    # 2026-12-11 — Apollo GraphOS graph API key ('service:' + graph id + ':' +
+    # 22 base64url; shape per the vendor's own Rover docs example; 'user:'
+    # personal keys and 'ak_v2_' subgraph keys not matched).
+    APOLLO_GRAPH_API_KEY,
 )
