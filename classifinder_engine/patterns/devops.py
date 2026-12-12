@@ -4552,6 +4552,73 @@ TUIST_API_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# APOLLO GRAPHOS SUBGRAPH API KEY — 'ak_v2_<48>_<48>' (2026-12-12)
+# ===================================================
+# Apollo GraphOS subgraph API key (type SUBGRAPH): the literal 'ak_v2_' prefix,
+# a 48-character segment, '_' and a second 48-character segment, 109
+# characters in total. Used by CI/CD to run schema checks and publish updates
+# for specific subgraphs (APOLLO_KEY, or Rover's --key); expires one year after
+# creation. The vendor's subgraph-key page prints one full example token, whose
+# two segments are each the base64 of an uppercase 36-character UUID (36 bytes
+# = 48 base64 characters, no padding).
+#
+# Inferences, not documented rules: the vendor states no format rules, so the
+# fixed 48 + 48 widths and the [A-Za-z0-9_-] charset rest on that single
+# example. The '_' separator is also a legal body character, so the pattern
+# relies on the fixed widths to split the two segments. Disjoint from the
+# 'service:<graph-id>:<key>' graph API key shape. Independently authored; no
+# third-party detector consulted.
+
+APOLLO_SUBGRAPH_API_KEY = SecretPattern(
+    id="apollo_subgraph_api_key",
+    name="Apollo GraphOS Subgraph API Key",
+    description=(
+        "Apollo GraphOS subgraph API key — the literal 'ak_v2_' prefix and two"
+        " 48-character base64 segments joined by '_'. Lets CI/CD run schema"
+        " checks and publish schema updates for the subgraphs the key is"
+        " scoped to."
+    ),
+    provider="apollo",
+    severity="high",
+    # Source: https://www.apollographql.com/docs/graphos/platform/access-management/api-keys/subgraph-api-keys
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>ak_v2_[A-Za-z0-9_-]{48}_[A-Za-z0-9_-]{48})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'ak_v2_' prefix plus the fixed 48_48 body is the anchor
+    context_keywords=[
+        "APOLLO_KEY",
+        "apollo",
+        "graphos",
+        "rover",
+        "subgraph",
+    ],
+    known_test_values={
+        # The example printed in the vendor's subgraph API key docs, plus
+        # single-character masks. Built by concatenation so no whole
+        # key-shaped literal sits in source.
+        "ak_v2_" + "RkZFMjE4ODYtMzk5Qy00QkMzLUExRDYtMDRBMjE5NTdFNTdF" + "_"
+        + "MUU3M0MxQ0MtMjY5OS00QjhBLTk4MjYtQzVFMUJFRjFBQUZB",
+        *(
+            "ak_v2_" + fill * 48 + "_" + fill * 48
+            for fill in ("x", "X", "0", "a", "A")
+        ),
+    },
+    recommendation=(
+        "Revoke this key in GraphOS Studio (the API Keys tab) and create a"
+        " replacement scoped to only the subgraphs the pipeline needs, then"
+        " update APOLLO_KEY wherever CI reads it. Check the subgraphs' schema"
+        " publish history for changes you did not make, and keep the key in a"
+        " secrets manager."
+    ),
+    tags=["devops", "apollo", "graphql", "graphos", "api-key"],
+)
+
+
 register(
     # Part 2.1 — DevOps / CI-CD / Observability
     DATABRICKS_API_TOKEN,
@@ -4731,4 +4798,7 @@ register(
     # 2026-12-07 — Tuist account token ('tuist_' + UUIDv7 + '_' + 27 base64 +
     # '=' = 71 chars; per the vendor's own server create_account_token).
     TUIST_API_TOKEN,
+    # 2026-12-12 — Apollo GraphOS subgraph API key ('ak_v2_' + 48 + '_' + 48;
+    # per the vendor's subgraph API key docs example).
+    APOLLO_SUBGRAPH_API_KEY,
 )
