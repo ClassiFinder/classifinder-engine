@@ -1499,6 +1499,65 @@ POLAR_OAUTH2_ACCESS_TOKEN = SecretPattern(
 )
 
 
+POLAR_CUSTOMER_SESSION_TOKEN = SecretPattern(
+    id="polar_customer_session_token",
+    name="Polar Customer Session Token",
+    description=(
+        "Polar (polar.sh) customer session token — the bearer credential a"
+        " merchant's backend mints (POST /v1/customer-sessions/) so one of its"
+        " customers can call Polar's Customer Portal API: view orders and"
+        " invoices, manage subscriptions and payment methods, and claim"
+        " benefits such as license keys and file downloads. Polar's server"
+        " mints it with the same generator as the personal and organization"
+        " access tokens: the literal 'polar_cst_' prefix followed by a fixed"
+        " 43-character base62 body (37 random characters plus a 6-character"
+        " base62 CRC32 checksum), 53 characters total. It expires after one"
+        " hour and is scoped to a single customer, so severity is medium; a"
+        " leaked token still exposes that customer's billing data and lets an"
+        " attacker change or cancel their subscriptions until it expires."
+    ),
+    provider="polar",
+    severity="medium",
+    # Independently authored from Polar's own server source: the customer
+    # session service defines CUSTOMER_SESSION_TOKEN_PREFIX = "polar_cst_" and
+    # mints via generate_token_hash_pair(prefix=...), whose generate_token in
+    # server/polar/kit/crypto.py builds the 43-char body (37 random base62 +
+    # 6-char base62 CRC32, zfill(6)). No third-party detector was consulted.
+    # Source: https://github.com/polarsource/polar/blob/main/server/polar/customer_session/service.py
+    regex=re.compile(
+        r"(?<![0-9A-Za-z_])(?P<secret>polar_cst_[0-9A-Za-z]{43})(?![0-9A-Za-z])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,  # unique prefix + fixed-length checksummed base62 body
+    entropy_threshold=3.0,
+    context_keywords=[
+        "polar",
+        "polar.sh",
+        "customer_session",
+        "customer-sessions",
+        "customer_portal",
+        "polar_cst_",
+    ],
+    known_test_values={
+        # Single-character masks, assembled by concatenation so no scannable
+        # token literal exists in source. Each down-scores to ~0.15.
+        "polar" + "_cst_" + "x" * 43,
+        "polar" + "_cst_" + "X" * 43,
+        "polar" + "_cst_" + "0" * 43,
+    },
+    recommendation=(
+        "Customer session tokens expire after one hour, but do not wait: stop"
+        " exposing the token (remove it from logs, URLs and client storage),"
+        " keep the organization access token that minted it server-side, and"
+        " only pass customer session tokens to the customer they belong to."
+        " Review that customer's subscriptions, payment methods and claimed"
+        " benefits in the Polar dashboard for changes made while it was"
+        " exposed."
+    ),
+    tags=["payment", "polar", "saas"],
+)
+
+
 # ===================================================
 # MERCURY (2026-07-27)
 # ===================================================
@@ -2407,6 +2466,9 @@ register(
     POLAR_OAUTH2_CLIENT_SECRET,
     # 2026-10-01 — Polar OAuth2 access / refresh token (polar_at_/polar_rt_ + [uo]_)
     POLAR_OAUTH2_ACCESS_TOKEN,
+    # 2026-12-13 — Polar customer session token ('polar_cst_' + 43 base62,
+    #              1-hour Customer Portal credential; vendor generator sourced)
+    POLAR_CUSTOMER_SESSION_TOKEN,
     # 2026-07-27 — Mercury production API token (vendor sourced, '_yrucrem' anchor)
     MERCURY_PRODUCTION_API_TOKEN,
     # 2026-08-03 — Ramp API client secret ('ramp_sec_' + fixed 48-char body)
