@@ -1558,6 +1558,64 @@ POLAR_CUSTOMER_SESSION_TOKEN = SecretPattern(
 )
 
 
+POLAR_CLIENT_REGISTRATION_TOKEN = SecretPattern(
+    id="polar_client_registration_token",
+    name="Polar Client Registration Token",
+    description=(
+        "Polar (polar.sh) OAuth2 client registration access token — the RFC"
+        " 7591/7592 credential Polar issues when an OAuth2 client is"
+        " registered. Presented as a Bearer token at the client-configuration"
+        " endpoint, it lets the holder read, update or delete that OAuth"
+        " client's registration (redirect URIs, scopes, client secret). Polar's"
+        " server mints it with the same generator as its other tokens: the"
+        " literal 'polar_crt_' prefix followed by a fixed 43-character base62"
+        " body (37 random characters plus a 6-character base62 CRC32"
+        " checksum), 53 characters total. It is long-lived, and a leaked token"
+        " lets an attacker redirect the app's authorization flow to a host they"
+        " control, so severity is high."
+    ),
+    provider="polar",
+    severity="high",
+    # Independently authored from Polar's own server source: the OAuth2
+    # constants module defines CLIENT_REGISTRATION_TOKEN_PREFIX = "polar_crt_",
+    # service/oauth2_client.py mints it via generate_token(prefix=...), and the
+    # shared helper in server/polar/kit/crypto.py builds the 43-char body (37
+    # random base62 + 6-char base62 CRC32, zfill(6)). No third-party detector
+    # was consulted.
+    # Source: https://github.com/polarsource/polar/blob/main/server/polar/oauth2/constants.py
+    regex=re.compile(
+        r"(?<![0-9A-Za-z_])(?P<secret>polar_crt_[0-9A-Za-z]{43})(?![0-9A-Za-z])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,  # unique prefix + fixed-length checksummed base62 body
+    entropy_threshold=3.0,
+    context_keywords=[
+        "polar",
+        "polar.sh",
+        "registration_access_token",
+        "registration_client_uri",
+        "polar_crt_",
+        "oauth2",
+    ],
+    known_test_values={
+        # Single-character masks, assembled by concatenation so no scannable
+        # token literal exists in source. Each down-scores to ~0.15.
+        "polar" + "_crt_" + "x" * 43,
+        "polar" + "_crt_" + "X" * 43,
+        "polar" + "_crt_" + "0" * 43,
+    },
+    recommendation=(
+        "Treat the OAuth2 client as compromised: delete and re-register it (or"
+        " rotate its credentials) in the Polar dashboard under the"
+        " organization's Settings > Developers > OAuth applications, which"
+        " invalidates the registration token. Verify the client's redirect"
+        " URIs and scopes were not altered, and revoke any access or refresh"
+        " tokens issued after the leak."
+    ),
+    tags=["payment", "polar", "saas", "oauth"],
+)
+
+
 # ===================================================
 # MERCURY (2026-07-27)
 # ===================================================
@@ -2469,6 +2527,8 @@ register(
     # 2026-12-13 — Polar customer session token ('polar_cst_' + 43 base62,
     #              1-hour Customer Portal credential; vendor generator sourced)
     POLAR_CUSTOMER_SESSION_TOKEN,
+    # 2026-12-14 — Polar OAuth2 client registration token (polar_crt_ + 43 base62)
+    POLAR_CLIENT_REGISTRATION_TOKEN,
     # 2026-07-27 — Mercury production API token (vendor sourced, '_yrucrem' anchor)
     MERCURY_PRODUCTION_API_TOKEN,
     # 2026-08-03 — Ramp API client secret ('ramp_sec_' + fixed 48-char body)
