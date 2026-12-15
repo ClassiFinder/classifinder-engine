@@ -2880,6 +2880,61 @@ WECOM_WEBHOOK_URL = SecretPattern(
 
 
 # ===================================================
+# LARK / FEISHU CUSTOM BOT WEBHOOK (2026-12-15)
+# ===================================================
+# Like SLACK_WEBHOOK_URL and WECOM_WEBHOOK_URL, the secret group is the WHOLE
+# URL: the fixed open.feishu.cn (China) / open.larksuite.com (international)
+# host + /open-apis/bot/v2/hook/ path is the anchor, and the trailing hook id
+# is the bot's call credential. The vendor shows the hook id only masked; the
+# 8-4-4-4-12 hex (UUID) width is matched case-insensitively. The optional
+# signature-verification secret is a separate credential and is out of scope.
+# Independently authored; no third-party detector consulted.
+
+LARK_WEBHOOK_URL = SecretPattern(
+    id="lark_webhook_url",
+    name="Lark / Feishu Custom Bot Webhook URL",
+    description=(
+        "Lark / Feishu custom bot webhook URL on"
+        " 'open.feishu.cn' or 'open.larksuite.com' at"
+        " '/open-apis/bot/v2/hook/' with an 8-4-4-4-12 hex hook id. Anyone"
+        " holding the URL can post messages into the group chat."
+    ),
+    provider="lark",
+    severity="medium",
+    # Format per https://open.larksuite.com/document/client-docs/bot-v3/add-custom-bot
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>https?://open\.(?:feishu\.cn|larksuite\.com)/open-apis/bot/v2/hook/"
+        r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # host + bot hook path + 8-4-4-4-12 hex are the anchor
+    context_keywords=["lark", "larksuite", "feishu", "webhook", "bot", "hook"],
+    known_test_values={
+        # All-zero and sequential placeholder hook ids on both hosts. Split so
+        # no contiguous URL literal is committed to the public engine repo.
+        _scheme + "://open." + _host + "/open-apis/bot/v2/hook/" + _hook
+        for _scheme in ("https", "http")
+        for _host in ("feishu" + ".cn", "larksuite" + ".com")
+        for _hook in (
+            "00000000-0000-0000" + "-0000-000000000000",
+            "12345678-1234-1234" + "-1234-123456789012",
+        )
+    },
+    recommendation=(
+        "Remove the custom bot from the Lark / Feishu group (or reset its"
+        " webhook address in the bot settings) so the old hook id stops"
+        " working, then update every caller with the new URL. Keep the webhook"
+        " address out of code, docs and public repositories; anyone holding it"
+        " can post spam or phishing messages into the group."
+    ),
+    tags=["comms", "lark", "feishu", "bytedance", "webhook"],
+)
+
+
+# ===================================================
 # MIRO OAUTH ACCESS / REFRESH TOKEN — 'eyJtaXJvLm9yaWdpbiI6' (2026-10-06)
 # ===================================================
 
@@ -3454,4 +3509,8 @@ register(
     # secret on qyapi.weixin.qq.com, like Slack / Teams; format per the
     # vendor's own group-robot docs).
     WECOM_WEBHOOK_URL,
+    # 2026-12-15 — Lark / Feishu custom bot webhook URL (whole-URL secret on
+    # open.feishu.cn / open.larksuite.com, like Slack / WeCom; format per the
+    # vendor's own custom-bot docs).
+    LARK_WEBHOOK_URL,
 )
