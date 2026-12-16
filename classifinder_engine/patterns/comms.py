@@ -2935,6 +2935,58 @@ LARK_WEBHOOK_URL = SecretPattern(
 
 
 # ===================================================
+# DINGTALK CUSTOM ROBOT WEBHOOK (2026-12-16)
+# ===================================================
+# Like SLACK_WEBHOOK_URL, WECOM_WEBHOOK_URL and LARK_WEBHOOK_URL, the secret
+# group is the WHOLE URL: the fixed oapi.dingtalk.com host + /robot/send path +
+# access_token query parameter is the anchor, and the token is the robot's
+# call credential. The vendor shows the token only as a placeholder; the
+# 64-lowercase-hex width is MEASURED, not vendor-stated. A trailing
+# &timestamp=..&sign=.. (signed robots) is left outside the span. The signing
+# secret ('SEC...') is a separate credential and is out of scope.
+# Independently authored; no third-party detector consulted.
+
+DINGTALK_WEBHOOK_URL = SecretPattern(
+    id="dingtalk_webhook_url",
+    name="DingTalk Custom Robot Webhook URL",
+    description=(
+        "DingTalk custom robot webhook URL on 'oapi.dingtalk.com' at"
+        " '/robot/send' with a 64-character lowercase hex 'access_token'."
+        " Anyone holding the URL can post messages into the group chat."
+    ),
+    provider="dingtalk",
+    severity="medium",
+    # Format per https://open.dingtalk.com/document/development/custom-robots-send-group-messages
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>https?://oapi\.dingtalk\.com/robot/send\?access_token="
+        r"[0-9a-f]{64})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # host + /robot/send + access_token= + 64 hex are the anchor
+    context_keywords=["dingtalk", "dingding", "webhook", "robot", "access_token"],
+    known_test_values={
+        # All-zero, single-letter and sequential placeholder tokens. Split so
+        # no contiguous URL literal is committed to the public engine repo.
+        _scheme + "://oapi." + "dingtalk.com/robot/send?access_" + "token=" + _token
+        for _scheme in ("https", "http")
+        for _token in ("0" * 64, "a" * 64, "f" * 64, "0123456789abcdef" * 4)
+    },
+    recommendation=(
+        "Delete the custom robot from the DingTalk group (or reset its webhook"
+        " in the robot settings) so the old access_token stops working, then"
+        " update every caller with the new URL. Turn on signing or an IP"
+        " allowlist for the replacement robot. Keep the webhook address out of"
+        " code, docs and public repositories; anyone holding it can post spam"
+        " or phishing messages into the group."
+    ),
+    tags=["comms", "dingtalk", "alibaba", "webhook"],
+)
+
+
+# ===================================================
 # MIRO OAUTH ACCESS / REFRESH TOKEN — 'eyJtaXJvLm9yaWdpbiI6' (2026-10-06)
 # ===================================================
 
@@ -3513,4 +3565,8 @@ register(
     # open.feishu.cn / open.larksuite.com, like Slack / WeCom; format per the
     # vendor's own custom-bot docs).
     LARK_WEBHOOK_URL,
+    # 2026-12-16 — DingTalk custom robot webhook URL (whole-URL secret on
+    # oapi.dingtalk.com/robot/send, like Slack / WeCom / Lark; format per the
+    # vendor's own custom-robot docs, token width measured).
+    DINGTALK_WEBHOOK_URL,
 )
