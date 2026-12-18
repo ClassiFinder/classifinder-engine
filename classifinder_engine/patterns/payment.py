@@ -2478,6 +2478,76 @@ INFURA_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# STELLAR SECRET SEED (2026-12-18)
+# ===================================================
+# A Stellar secret seed is the SEP-23 strkey encoding of an account's 32-byte
+# ED25519 seed: version byte 18<<3 + seed + 2-byte CRC16-XModem checksum,
+# 35 bytes = exactly 56 RFC 4648 base32 characters, no padding. The version
+# byte encodes to a leading 'S'; its low three bits are 0, so the second
+# character carries only the top two seed bits and is always A-D. Whoever
+# holds the seed controls the account and every asset in it.
+# The one-character prefix collides with any 56-char uppercase base32 token,
+# so this detector is context-gated: a Stellar label (stellar, secret seed,
+# secret key, horizon, soroban, fromSecret) must sit on the same line, before
+# or after the value. The engine has no per-pattern validator hook, so the
+# CRC16 checksum is NOT verified here; the label is the only gate.
+# The (?i:...) scope covers the label only; the seed body stays uppercase.
+# confidence_base 0.85 is the floor that keeps real seeds above the
+# FP-wordlist band; not anchored enough for auto-merge (human tier).
+
+STELLAR_SECRET_SEED = SecretPattern(
+    id="stellar_secret_seed",
+    name="Stellar Secret Seed",
+    description=(
+        "Stellar account secret seed — a SEP-23 strkey: 'S', then A-D, then 54"
+        " base32 characters [A-Z2-7] (56 in all). Signs transactions for the"
+        " Stellar account and controls all of its funds. The one-letter prefix"
+        " is generic, so the detector only fires when a Stellar label"
+        " (stellar, secret seed, secret key, horizon, soroban, fromSecret) is"
+        " on the same line."
+    ),
+    provider="stellar",
+    severity="critical",
+    # Format per https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0023.md
+    regex=re.compile(
+        r"(?:"
+        r"(?i:stellar|secret[_ -]?seed|secret[_ -]?key|horizon|soroban|fromSecret)"
+        r"[^\n]{0,120}?"
+        r"|(?=S[A-D][A-Z2-7]{54}[^\n]{0,100}?"
+        r"(?i:stellar|secret[_ -]?seed|secret[_ -]?key|horizon|soroban|fromSecret)))"
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>S[A-D][A-Z2-7]{54})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.85,  # 1-char prefix; the Stellar label is the gate
+    entropy_threshold=0.0,
+    context_keywords=[
+        "stellar",
+        "secret_seed",
+        "STELLAR_SECRET",
+        "Keypair",
+        "horizon",
+        "soroban",
+    ],
+    known_test_values={
+        # Strkey of the all-zero / all-0xFF seed (placeholders), built by
+        # concatenation so no contiguous seed literal sits in source.
+        "S" + "A" * 51 + "BSU2",
+        "SD" + "7" * 50 + "67Q6",
+    },
+    recommendation=(
+        "Treat the account as compromised: create a new keypair, move every"
+        " balance and trustline to it (or add a new signer and set this key's"
+        " weight to 0 with a SetOptions operation), then update every caller"
+        " from a secret manager or environment variable. Keep seeds out of"
+        " code, logs and public repositories."
+    ),
+    tags=["payment", "stellar", "crypto", "wallet", "private-key"],
+)
+
+
 register(
     STRIPE_LIVE_SECRET_KEY,
     STRIPE_TEST_SECRET_KEY,
@@ -2563,4 +2633,7 @@ register(
     # 2026-12-07 — Infura API key (32 lowercase hex) in an *.infura.io/v3/ or
     # /ws/v3/ endpoint URL; the bare keyword-gated form is out of scope.
     INFURA_API_KEY,
+    # 2026-12-18 — Stellar secret seed (SEP-23 strkey 'S' + [A-D] + 54 base32;
+    # 1-char prefix, so context-gated on a same-line Stellar label).
+    STELLAR_SECRET_SEED,
 )
