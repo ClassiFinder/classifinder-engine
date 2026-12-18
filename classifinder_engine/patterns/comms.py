@@ -3446,6 +3446,73 @@ SMTP2GO_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# DOCUMENSO API TOKEN (2026-12-17)
+# ===================================================
+# Documenso (open-source e-signature platform) API tokens are minted by the
+# vendor's own server as 'api_' + 16 characters from the lowercase base36
+# alphabet [0-9a-z] (20 characters in all); only a hash is stored and the
+# plaintext is shown once. A token authenticates the Documenso REST API as
+# its owner (read, create and send documents for signature). The 'api_'
+# prefix is generic, so this detector is context-gated: it only fires when
+# the word 'documenso' (DOCUMENSO_API_TOKEN, a Documenso config key, or a
+# documenso.com request URL, before or after the value) is on the same line. A bare
+# 'api_<16>' string matches nothing. The digit lookahead rejects all-letter
+# bodies (about 0.5% of real tokens), which are far likelier to be words.
+# - FORMAT, VENDOR-SOURCE: documenso/documenso create-api-token.ts builds
+#   `api_${alphaid(16)}`; universal/id.ts defines alphaid as a nanoid
+#   customAlphabet of '0123456789abcdefghijklmnopqrstuvwxyz'.
+# The (?i:...) scope covers the label only; the body stays lowercase.
+# confidence_base 0.85 is the floor that keeps real tokens above the
+# FP-wordlist band; not anchored enough for auto-merge (human tier).
+
+DOCUMENSO_API_TOKEN = SecretPattern(
+    id="documenso_api_token",
+    name="Documenso API Token",
+    description=(
+        "Documenso API token — the literal 'api_' prefix followed by 16"
+        " lowercase alphanumeric characters (20 in all) with at least one"
+        " digit. Authenticates the Documenso REST API as the token owner. The"
+        " prefix is generic, so the detector is context-gated and only fires"
+        " when the word 'documenso' precedes the value on the same line."
+    ),
+    provider="documenso",
+    severity="high",
+    # Source: https://github.com/documenso/documenso/blob/main/packages/lib/server-only/public-api/create-api-token.ts
+    regex=re.compile(
+        r"(?:(?i:documenso)[^\n]{0,120}?|(?=[^\n]{0,160}(?i:documenso)))"
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>api_(?=[a-z]*[0-9])[0-9a-z]{16})"
+        r"(?![0-9A-Za-z_])",
+        re.ASCII,
+    ),
+    confidence_base=0.85,  # generic prefix; the documenso label is the gate
+    entropy_threshold=0.0,
+    context_keywords=[
+        "documenso",
+        "DOCUMENSO_API_TOKEN",
+        "documenso.com",
+        "Authorization",
+    ],
+    known_test_values={
+        # Sequential / single-character placeholders, built by concatenation
+        # so no contiguous token literal sits in source. Pinned (~0.15).
+        "api" + "_" + "0123456789abcdef",
+        "api" + "_" + "0" * 16,
+        "api" + "_" + "1" * 16,
+        "api" + "_" + "a1" * 8,
+    },
+    recommendation=(
+        "Delete the token in Documenso (Settings > API Tokens) and create a"
+        " new one, then update every caller from a secret manager or"
+        " environment variable. Review the account's recent documents and"
+        " webhook activity for anything you did not send. Keep tokens out of"
+        " code, docs and public repositories."
+    ),
+    tags=["comms", "documenso", "esignature", "api-token"],
+)
+
+
 register(
     SLACK_BOT_TOKEN,
     SLACK_USER_TOKEN,
@@ -3569,4 +3636,7 @@ register(
     # oapi.dingtalk.com/robot/send, like Slack / WeCom / Lark; format per the
     # vendor's own custom-robot docs, token width measured).
     DINGTALK_WEBHOOK_URL,
+    # 2026-12-17 — Documenso API token ('api_' + 16 base36; format per the
+    # vendor's own generator; context-gated on a 'documenso' label).
+    DOCUMENSO_API_TOKEN,
 )
