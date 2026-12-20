@@ -1312,7 +1312,7 @@ DATADOG_APP_KEY_DDAPP = SecretPattern(
 # as known_test_values instead.
 #
 # The 'cxup_' personal key is deliberately NOT matched here: it is a separate
-# credential with a different remediation path.
+# credential with a different remediation path (see coralogix_personal_api_key).
 #
 # Severity high, not critical: some cxtp_ keys are RUM / "Send-Your-Data"
 # ingest keys that are embedded in client apps by design; others are full
@@ -1372,6 +1372,88 @@ CORALOGIX_TEAM_API_KEY = SecretPattern(
         " every agent, OpenTelemetry exporter, Terraform provider or CI secret"
         " that uses it. If it is a team key with read or admin permissions,"
         " review the team's audit trail for unexpected API activity."
+    ),
+    tags=["monitoring", "coralogix", "observability"],
+)
+
+
+# ===================================================
+# CORALOGIX — PERSONAL API KEY (2026-12-20)
+# ===================================================
+
+# Coralogix personal API keys start with 'cxup_'. The vendor's own CLI (cx-cli,
+# src/commands/olly/scheduled_tasks.rs) documents next to TEAM_KEY_PREFIX that
+# personal keys start with 'cxup_'. The body alphabet and the 20-character
+# floor come from the same vendor's own key-shape redaction regex in its e2e
+# harness (tests/e2e/harness.rs): \bcx[a-z]{2}_[A-Za-z0-9_-]{20,}, which
+# covers both prefixes. The vendor sets no upper bound; the 64 cap is ours
+# (same as coralogix_team_api_key), and the trailing guard means an over-long
+# run matches NOTHING rather than being truncated.
+#
+# Guards refuse [A-Za-z0-9_-] on both sides so the prefix cannot be carved out
+# of a longer identifier. The five-character prefix is self-identifying, so
+# there is no context gate and no entropy gate (confidence_base 0.95). Because
+# 0.95 sits above the 0.85 FP-wordlist gate, known placeholders are registered
+# as known_test_values instead.
+#
+# Severity critical: a personal key acts with the full permissions of the
+# user who created it (read data, manage alerts, dashboards and settings),
+# and unlike some team keys it is never meant to be embedded in client apps.
+
+CORALOGIX_PERSONAL_API_KEY = SecretPattern(
+    id="coralogix_personal_api_key",
+    name="Coralogix Personal API Key",
+    description=(
+        "Coralogix personal API key — the literal 'cxup_' prefix followed by 20"
+        " to 64 characters of [A-Za-z0-9_-]. Authenticates to Coralogix APIs as"
+        " the user who created it, with that user's permissions: reading logs,"
+        " metrics and traces and managing alerts, dashboards and team settings."
+    ),
+    provider="coralogix",
+    severity="critical",
+    # Prefix per the vendor's own CLI source comment ('Personal keys start with
+    # cxup_'); charset and 20-char floor per the vendor's own e2e redaction
+    # regex. Cap and guards ours.
+    # Source: https://github.com/coralogix/cx-cli/blob/master/src/commands/olly/scheduled_tasks.rs#L21-L22
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>cxup_[A-Za-z0-9_-]{20,64})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'cxup_' prefix + 20-char floor carry the precision
+    context_keywords=[
+        "coralogix",
+        "CORALOGIX_API_KEY",
+        "CORALOGIX_PERSONAL_KEY",
+        "CX_API_KEY",
+        "personal_key",
+        "api_key",
+    ],
+    known_test_values={
+        # Placeholders. Built by concatenation so no contiguous key-shaped
+        # literal sits in source. 'cxup_test', 'cxup_dummy' and
+        # 'cxup_personal_key' are below the 20-character floor and can never
+        # match; they are listed so the placeholder set is complete if the
+        # floor ever moves.
+        "cx" + "up_" + "YourPersonalAPIKeyHere",
+        "cx" + "up_" + "test",
+        "cx" + "up_" + "dummy",
+        "cx" + "up_" + "personal_key",
+    }
+    | {
+        # Single-character masks — how redacted configs render this key.
+        "cx" + "up_" + fill * width
+        for fill in ("x", "X", "0", "a")
+        for width in (30, 32)
+    },
+    recommendation=(
+        "Revoke this personal key in Coralogix (Settings > API Keys > Personal"
+        " Keys) and create a replacement, then update every script, CLI profile,"
+        " Terraform provider or CI secret that uses it. Prefer a team key with a"
+        " narrow role preset for automation, and review the audit trail for"
+        " unexpected API activity under the key owner's identity."
     ),
     tags=["monitoring", "coralogix", "observability"],
 )
@@ -3728,4 +3810,8 @@ register(
     # prefix per the vendor's own CLI constant, charset and floor per the
     # vendor's own key-shape regex; 'cxup_' personal keys not matched).
     CORALOGIX_TEAM_API_KEY,
+    # 2026-12-20 — Coralogix personal API key ('cxup_' + 20-64 [A-Za-z0-9_-];
+    # prefix per the vendor's own CLI source comment, charset and floor per
+    # the vendor's own key-shape regex).
+    CORALOGIX_PERSONAL_API_KEY,
 )
