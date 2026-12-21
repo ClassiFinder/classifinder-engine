@@ -2279,6 +2279,64 @@ ANTHROPIC_OAUTH_REFRESH_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# RUNWAY (RUNWAYML) API KEY (2026-12-21)
+# ===================================================
+# Runway's developer API key is read from RUNWAYML_API_SECRET. Runway's own
+# agent-skill repo documents the value as 'key_...' and its quickstart names the
+# env var and says the key is shown once. The 128-lowercase-hex body is NOT
+# stated in vendor docs; it was measured on public samples, so treat the width
+# as empirical.
+#
+# 'key_' is a generic prefix, so the anchor is the exact 128-hex width plus a
+# strict boundary: a 64-hex 'key_' value (the dotenv:// URI shape in
+# cloud.py) and anything longer than 128 match nothing. Context keywords lift
+# the score when RUNWAYML_API_SECRET / runway sits nearby. entropy_threshold is
+# 0.0 on purpose: a hex body scores ~3.8-4.0 bits and would otherwise be sunk
+# by the generic entropy penalty. Confidence base 0.85 (kept >= 0.85 so the
+# FP wordlist cannot sink real keys), severity high: the key spends the
+# account's generation credits.
+
+RUNWAY_API_KEY = SecretPattern(
+    id="runway_api_key",
+    name="Runway (RunwayML) API Key",
+    description=(
+        "Runway developer API key — the 'key_' prefix followed by exactly 128"
+        " lowercase hex characters. Read from RUNWAYML_API_SECRET and sent as a"
+        " bearer token to the Runway API; spends the account's credits on video"
+        " and image generation."
+    ),
+    provider="runway",
+    severity="high",
+    # Source: https://docs.dev.runwayml.com/ (RUNWAYML_API_SECRET) and https://github.com/runwayml/runway-characters-meeting-skill/blob/main/SKILL.md ('key_' prefix); 128-hex width measured, independently authored.
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>key_[0-9a-f]{128})"
+        r"(?![0-9A-Za-z_])",
+        re.ASCII,
+    ),
+    confidence_base=0.85,
+    entropy_threshold=0.0,  # exact 128-hex width is the anchor
+    context_keywords=[
+        "RUNWAYML_API_SECRET",
+        "RUNWAYML",
+        "runway",
+        "runwayml.com",
+        "api.dev.runwayml.com",
+    ],
+    # Single-character masks. Built by concatenation so no scannable key
+    # literal exists in source.
+    known_test_values={"ke" + "y_" + fill * 128 for fill in ("0", "a", "f", "1")},
+    recommendation=(
+        "Delete the key in the Runway developer portal (dev.runwayml.com) and"
+        " create a new one, then store it in RUNWAYML_API_SECRET outside source"
+        " control. Review the account's credit usage for generations you did not"
+        " start."
+    ),
+    tags=["ai", "runway", "runwayml", "video-generation"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2369,4 +2427,7 @@ register(
     # 2026-12-07 — Anthropic OAuth refresh token ('sk-ant-ort01-' + 80-200
     # base64url; the Claude Code credentials-file refreshToken).
     ANTHROPIC_OAUTH_REFRESH_TOKEN,
+    # 2026-12-21 — Runway (RunwayML) API key ('key_' + exactly 128 lowercase
+    # hex; prefix per the vendor's docs/skill repo, width measured).
+    RUNWAY_API_KEY,
 )
