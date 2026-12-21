@@ -2057,6 +2057,203 @@ LIGHTFIELD_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# PRIVY — APP SECRET (2026-12-21)
+# ===================================================
+
+# Privy (auth and embedded-wallet infrastructure) states in its own security
+# implementation checklist that app secrets issued since mid-December 2025
+# match privy_app_secret_[A-Za-z0-9]{16,}; older secrets are unprefixed and
+# cannot be attributed from the text alone, so they are not matched. The
+# vendor sets no upper bound; the 128 cap is ours, and the trailing guard
+# means an over-long run matches NOTHING rather than being truncated.
+#
+# The 17-character literal prefix is self-identifying: no context or entropy
+# gate, confidence_base 0.95. Severity critical: the app secret authenticates
+# server-side calls for the whole app (users, wallets, policies).
+
+PRIVY_APP_SECRET = SecretPattern(
+    id="privy_app_secret",
+    name="Privy App Secret",
+    description=(
+        "Privy app secret — the literal 'privy_app_secret_' prefix followed by"
+        " 16 to 128 alphanumeric characters. Paired with the app ID to"
+        " authenticate server-side calls to the Privy API (users, embedded"
+        " wallets, policies) for the whole app."
+    ),
+    provider="privy",
+    severity="critical",
+    # Prefix and alphanumeric 16-char floor per the regex in Privy's own
+    # security implementation checklist. The 128 cap and guards are ours.
+    # Source: https://docs.privy.io/security/implementation-guide/security-checklist
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>privy_app_secret_[A-Za-z0-9]{16,128})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 17-char literal prefix carries the precision
+    context_keywords=[
+        "privy",
+        "PRIVY_APP_SECRET",
+        "PRIVY_APP_ID",
+        "app_secret",
+        "appSecret",
+        "Authorization",
+    ],
+    known_test_values={
+        # Placeholders and single-character masks. Built by concatenation so
+        # no contiguous key-shaped literal sits in source.
+        "privy" + "_app_secret_" + "YourPrivyAppSecretHere",
+        "privy" + "_app_secret_" + "yourAppSecretHere",
+    }
+    | {
+        "privy" + "_app_secret_" + fill * width
+        for fill in ("x", "X", "0", "a")
+        for width in (32, 48, 64)
+    },
+    recommendation=(
+        "Rotate this app secret in the Privy dashboard (App settings > Basics >"
+        " App secret) and update every server, function or CI secret that uses"
+        " it. Review recent server-side API activity, wallet actions and policy"
+        " changes for anything unexpected."
+    ),
+    tags=["identity", "auth", "wallet", "privy"],
+)
+
+
+# ===================================================
+# PRIVY — AUTHORIZATION PRIVATE KEY (2026-12-21)
+# ===================================================
+
+# Privy authorization keys are P-256 private keys that sign requests to act
+# on server-controlled wallets. Privy's own security implementation checklist
+# states that authorization private keys generated since January 2025 match
+# wallet-auth:[A-Za-z0-9+/]{16,}; older keys use 'wallet-api:' or no prefix
+# and are not matched here. Real keys are base64 PKCS#8 (~180+ characters),
+# so the floor is raised from the vendor's 16 to 40 to keep documentation
+# placeholders and short labels out; the 512 cap is ours. Up to two '=' pads
+# are allowed, and the trailing guard means an over-long run matches NOTHING.
+#
+# confidence_base 0.92 ('wallet-auth:' is distinctive but a plain word pair).
+# Severity critical: the key authorizes wallet transactions.
+
+PRIVY_AUTHORIZATION_KEY = SecretPattern(
+    id="privy_authorization_key",
+    name="Privy Authorization Private Key",
+    description=(
+        "Privy wallet authorization private key — the literal 'wallet-auth:'"
+        " prefix followed by a base64 P-256 private key (40 to 512 base64"
+        " characters, optional '=' padding). Signs requests that move funds or"
+        " change policies on Privy server wallets."
+    ),
+    provider="privy",
+    severity="critical",
+    # Prefix and base64 alphabet per the regex in Privy's own security
+    # implementation checklist; 40-char floor (vendor: 16), 512 cap and guards
+    # are ours.
+    # Source: https://docs.privy.io/security/implementation-guide/security-checklist
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>wallet-auth:[A-Za-z0-9+/]{40,512}={0,2})"
+        r"(?![A-Za-z0-9+/=])",
+        re.ASCII,
+    ),
+    confidence_base=0.92,
+    entropy_threshold=0.0,  # 'wallet-auth:' prefix + 40-char floor carry the precision
+    context_keywords=[
+        "privy",
+        "PRIVY_AUTHORIZATION_KEY",
+        "PRIVY_AUTHORIZATION_PRIVATE_KEY",
+        "authorization_private_key",
+        "authorizationPrivateKey",
+        "authorization_key",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no contiguous
+        # key-shaped literal sits in source.
+        "wallet" + "-auth:" + fill * width
+        for fill in ("x", "X", "A", "0")
+        for width in (64, 184)
+    },
+    recommendation=(
+        "Remove this authorization key from the key quorum / wallet owner in"
+        " the Privy dashboard and register a new P-256 key, then update every"
+        " server or signing service that uses it. Review recent wallet"
+        " transactions and policy changes signed with the old key."
+    ),
+    tags=["identity", "wallet", "crypto", "privy"],
+)
+
+
+# ===================================================
+# THEAUTH — AGENT TOKEN (2026-12-21)
+# ===================================================
+
+# theAuth agent tokens are bearer tokens for AI agents: the 'ta_' prefix
+# (legacy 'kv_' still accepted) followed by 43 base64url characters — 32
+# random bytes, so the last character is constrained to
+# [AEIMQUYcgkosw048]. theAuth publishes this exact scanner regex on its agents
+# page: \b(?:ta|kv)_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\b.
+#
+# The two-character prefixes are the weak point ('kv_' in particular is a
+# common identifier prefix in ML code, e.g. kv_cache_*). Three layers keep
+# identifiers out: both-side guards over the full base64url alphabet, the
+# exact 46-character width with the constrained final character, and an
+# entropy gate at 4.2 bits/char (32 random bytes in base64url essentially
+# never fall below ~4.2; snake_case identifiers sit around 3.8-4.0), which
+# sinks low-entropy matches below the default threshold. confidence_base
+# 0.88 (kept >= 0.85 so a real token that happens to contain 'test' / 'demo'
+# is not sunk by the FP wordlist).
+
+THEAUTH_AGENT_TOKEN = SecretPattern(
+    id="theauth_agent_token",
+    name="theAuth Agent Token",
+    description=(
+        "theAuth agent token — the 'ta_' prefix (legacy 'kv_') followed by 43"
+        " base64url characters encoding 32 random bytes. Bearer token an AI"
+        " agent presents to theAuth to obtain delegated access to the"
+        " user's connected services."
+    ),
+    provider="theauth",
+    severity="high",
+    # Prefixes, base64url body and constrained final character per the
+    # scanner regex theAuth publishes on its own agents page. Guards and the
+    # entropy gate are ours.
+    # Source: https://docs.theauth.dev/agents
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>(?:ta|kv)_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.88,
+    entropy_threshold=4.2,  # sinks snake_case identifiers; real tokens sit >= ~4.2
+    context_keywords=[
+        "theauth",
+        "THEAUTH_TOKEN",
+        "THEAUTH_AGENT_TOKEN",
+        "THEAUTH_API_KEY",
+        "agent_token",
+        "Bearer",
+    ],
+    known_test_values={
+        # Single-character masks (these also fail the entropy gate). Built by
+        # concatenation so no contiguous key-shaped literal sits in source.
+        pfx + "_" + fill * 42 + "A"
+        for pfx in ("t" + "a", "k" + "v")
+        for fill in ("x", "X", "0", "A")
+    },
+    recommendation=(
+        "Rotate this agent token in the theAuth dashboard (Agents) and update"
+        " the agent's configuration with the new token. Review the agent's"
+        " recent delegated-access activity for anything unexpected."
+    ),
+    tags=["identity", "auth", "ai-agent", "theauth"],
+)
+
+
 register(
     ATLASSIAN_API_TOKEN,
     ONEPASSWORD_SECRET_KEY,
@@ -2138,4 +2335,13 @@ register(
     # 64 base64url; prefix per the vendor's own docs, width measured on
     # public samples; disjoint from Langfuse's hyphenated 'sk-lf-').
     LIGHTFIELD_API_KEY,
+    # 2026-12-21 — Privy app secret ('privy_app_secret_' + 16-128 alphanumeric;
+    # per the regex in the vendor's own security checklist).
+    PRIVY_APP_SECRET,
+    # 2026-12-21 — Privy authorization private key ('wallet-auth:' + 40-512
+    # base64; per the vendor's own security checklist, floor raised from 16).
+    PRIVY_AUTHORIZATION_KEY,
+    # 2026-12-21 — theAuth agent token ('ta_' / legacy 'kv_' + 43 base64url,
+    # constrained last char; per the vendor's own published scanner regex).
+    THEAUTH_AGENT_TOKEN,
 )
