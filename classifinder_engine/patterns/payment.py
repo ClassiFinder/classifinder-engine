@@ -2548,6 +2548,74 @@ STELLAR_SECRET_SEED = SecretPattern(
 )
 
 
+# ===================================================
+# BREX — USER TOKEN (2026-12-21)
+# ===================================================
+
+# Brex user tokens are the bearer credential for the Brex API (cards,
+# expenses, payments, transfers, team). Brex's own authentication guide shows
+# a full-width example: the literal 'bxt_' prefix followed by 36 alphanumeric
+# characters (40 total). Brex publishes no regex; the fixed 36 width is taken
+# from that example (a second independently observed sample has the same
+# width). Guards refuse [A-Za-z0-9_] on both sides, so a longer alphanumeric
+# run matches NOTHING rather than being truncated.
+#
+# The four-character prefix plus a fixed 36-character body is
+# self-identifying, so there is no context or entropy gate
+# (confidence_base 0.95, above the 0.85 FP-wordlist gate; placeholders are
+# registered as known_test_values instead). Severity critical: the token can
+# move money and issue cards.
+
+BREX_USER_TOKEN = SecretPattern(
+    id="brex_user_token",
+    name="Brex User Token",
+    description=(
+        "Brex API user token — the literal 'bxt_' prefix followed by exactly 36"
+        " alphanumeric characters. Sent as a Bearer token to the Brex API, where"
+        " it can read and act on cards, expenses, payments, transfers and team"
+        " members within the scopes it was granted."
+    ),
+    provider="brex",
+    severity="critical",
+    # Prefix and 36-character width per the full-width example in Brex's own
+    # API authentication guide. Guards ours.
+    # Source: https://developer.brex.com/guides/authentication.md
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>bxt_[A-Za-z0-9]{36})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'bxt_' prefix + fixed 36 width carry the precision
+    context_keywords=[
+        "brex",
+        "BREX_API_TOKEN",
+        "BREX_TOKEN",
+        "BREX_API_KEY",
+        "user_token",
+        "Authorization",
+    ],
+    known_test_values={
+        # The example token printed in Brex's own authentication guide. Built
+        # by concatenation so no contiguous key-shaped literal sits in source.
+        "bx" + "t_" + "jBWQLZXtu1f4" + "sVT6UjaWPp7G" + "h9nVGjzEZgRX",
+    }
+    | {
+        # Single-character masks — how redacted configs render this token.
+        "bx" + "t_" + fill * 36
+        for fill in ("x", "X", "0", "a")
+    },
+    recommendation=(
+        "Revoke this user token in the Brex dashboard (Developer > Settings) and"
+        " create a replacement with the narrowest scopes needed, then update"
+        " every integration or CI secret that uses it. Review recent card,"
+        " expense, payment and transfer activity for anything unexpected."
+    ),
+    tags=["payment", "fintech", "brex"],
+)
+
+
 register(
     STRIPE_LIVE_SECRET_KEY,
     STRIPE_TEST_SECRET_KEY,
@@ -2636,4 +2704,7 @@ register(
     # 2026-12-18 — Stellar secret seed (SEP-23 strkey 'S' + [A-D] + 54 base32;
     # 1-char prefix, so context-gated on a same-line Stellar label).
     STELLAR_SECRET_SEED,
+    # 2026-12-21 — Brex user token ('bxt_' + 36 alphanumeric; width per the
+    # full-width example in the vendor's own authentication guide).
+    BREX_USER_TOKEN,
 )

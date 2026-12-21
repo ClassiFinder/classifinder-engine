@@ -2337,6 +2337,192 @@ RUNWAY_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# REQUESTY — API KEY (2026-12-21)
+# ===================================================
+
+# Requesty (an LLM gateway / router) publishes the exact key format on a
+# dedicated "API key format" page: the literal 'rqsty-sk-' prefix, 107
+# standard-base64 characters and a single '=' pad (117 total), with the
+# scanner regex rqsty-sk-[A-Za-z0-9+/]{107}=. Keys minted before the prefix
+# was introduced are a bare 'sk-' + the same body; that legacy form is
+# deliberately NOT matched — a bare 'sk-' overlaps the OpenAI key family and
+# cannot be attributed to Requesty from the text alone.
+#
+# Guards refuse key characters on both sides. The nine-character prefix plus
+# a fixed 108-character body is self-identifying: no context or entropy gate,
+# confidence_base 0.95. Severity high: the key spends the account's balance
+# on upstream model providers.
+
+REQUESTY_API_KEY = SecretPattern(
+    id="requesty_api_key",
+    name="Requesty API Key",
+    description=(
+        "Requesty LLM-gateway API key — the literal 'rqsty-sk-' prefix followed"
+        " by 107 standard-base64 characters and a single '=' pad. Authenticates"
+        " to the Requesty router, which bills model calls across upstream"
+        " providers to the key's account."
+    ),
+    provider="requesty",
+    severity="high",
+    # Format and regex as published on Requesty's own API-key-format page
+    # (legacy unprefixed 'sk-' keys not matched). Guards ours.
+    # Source: https://docs.requesty.ai/features/api-key-format.md
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_+/-])"
+        r"(?P<secret>rqsty-sk-[A-Za-z0-9+/]{107}=)"
+        r"(?![A-Za-z0-9+/=])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'rqsty-sk-' prefix + fixed 108 width carry the precision
+    context_keywords=[
+        "requesty",
+        "REQUESTY_API_KEY",
+        "router.requesty.ai",
+        "api_key",
+        "base_url",
+        "Authorization",
+    ],
+    known_test_values={
+        # Single-character masks — how redacted configs render this key.
+        # Built by concatenation so no contiguous key-shaped literal sits in
+        # source.
+        "rqsty" + "-sk-" + fill * 107 + "="
+        for fill in ("x", "X", "0", "a", "A")
+    },
+    recommendation=(
+        "Delete this key in the Requesty dashboard (API Keys) and create a"
+        " replacement, then update every application, agent config or CI"
+        " secret that uses it. Set a spend limit on the new key and review"
+        " recent usage for unexpected model calls."
+    ),
+    tags=["ai", "llm", "gateway", "requesty"],
+)
+
+
+# ===================================================
+# CONTEXT7 — API KEY (2026-12-21)
+# ===================================================
+
+# Context7 (Upstash's documentation-retrieval MCP server) API keys start with
+# 'ctx7sk-': the vendor's own CLI defines CONTEXT7_API_KEY_PREFIX = "ctx7sk-"
+# (packages/cli/src/utils/auth.ts) and its API-keys how-to says "The format is
+# ctx7sk-…". The body is a lowercase hyphenated UUID; that width was measured
+# on public samples (every one was ctx7sk- + a lowercase UUID). The docs'
+# 22-asterisk display mask is a mask, not the key width.
+#
+# Version nibble is not pinned, so a future UUID version still matches. Guards
+# refuse [A-Za-z0-9_-] on both sides. confidence_base 0.95 (seven-character
+# literal prefix + fixed UUID layout). Severity medium: the key draws on the
+# account's request quota / billing, with no access to user data.
+
+CONTEXT7_API_KEY = SecretPattern(
+    id="context7_api_key",
+    name="Context7 API Key",
+    description=(
+        "Context7 API key — the literal 'ctx7sk-' prefix followed by a"
+        " lowercase hyphenated UUID (8-4-4-4-12 hex). Authenticates the Context7"
+        " documentation MCP server / API and draws on the account's quota."
+    ),
+    provider="context7",
+    severity="medium",
+    # Prefix per the vendor's own CLI constant (CONTEXT7_API_KEY_PREFIX) and
+    # API-keys how-to; UUID body measured on public samples. Guards ours.
+    # Source: https://github.com/upstash/context7/blob/master/packages/cli/src/utils/auth.ts
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>ctx7sk-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'ctx7sk-' prefix + fixed UUID layout carry the precision
+    context_keywords=[
+        "context7",
+        "CONTEXT7_API_KEY",
+        "mcp.context7.com",
+        "upstash",
+        "api_key",
+        "Authorization",
+    ],
+    known_test_values={
+        # All-zero / all-x UUID placeholders. Built by concatenation so no
+        # contiguous key-shaped literal sits in source.
+        "ctx7" + "sk-" + "-".join(fill * n for n in (8, 4, 4, 4, 12))
+        for fill in ("0", "a", "f")
+    },
+    recommendation=(
+        "Revoke this key in the Context7 dashboard and create a replacement,"
+        " then update the MCP client config (CONTEXT7_API_KEY or the"
+        " --api-key argument) everywhere it is set. Check recent usage for"
+        " unexpected request volume."
+    ),
+    tags=["ai", "mcp", "context7"],
+)
+
+
+# ===================================================
+# DAYTONA — API KEY (2026-12-21)
+# ===================================================
+
+# Daytona (sandbox infrastructure for running AI-generated code) API keys
+# start with 'dtn_': the vendor's own helm-charts repo says so in its AWS
+# setup repro script ("The key starts with 'dtn_'"), for both organization
+# and runner keys. The body is 64 lowercase hex; that width was measured on
+# public samples (every one was dtn_ + 64 lowercase hex). Vendor placeholders
+# such as 'dtn_test_only_not_real_…' are not hex and never match.
+#
+# Guards refuse [A-Za-z0-9_-] on both sides so the prefix cannot be carved out
+# of a longer identifier, and an over-long hex run matches NOTHING.
+# confidence_base 0.95. Severity high: the key creates and drives sandboxes
+# (arbitrary code execution billed to the organization).
+
+DAYTONA_API_KEY = SecretPattern(
+    id="daytona_api_key",
+    name="Daytona API Key",
+    description=(
+        "Daytona API key — the literal 'dtn_' prefix followed by exactly 64"
+        " lowercase hex characters. Authenticates to the Daytona API to create,"
+        " run and delete sandboxes for the owning organization."
+    ),
+    provider="daytona",
+    severity="high",
+    # Prefix per the vendor's own helm-charts AWS setup script; 64-hex width
+    # measured on public samples. Guards ours.
+    # Source: https://github.com/daytonaio/helm-charts/blob/main/scripts/aws-setup/test/repro.sh
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>dtn_[0-9a-f]{64})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'dtn_' prefix + fixed 64-hex width carry the precision
+    context_keywords=[
+        "daytona",
+        "DAYTONA_API_KEY",
+        "app.daytona.io",
+        "sandbox",
+        "api_key",
+        "Authorization",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no contiguous
+        # key-shaped literal sits in source.
+        "dt" + "n_" + fill * 64
+        for fill in ("0", "a", "f")
+    },
+    recommendation=(
+        "Revoke this key in the Daytona dashboard (Keys) and create a"
+        " replacement with only the permissions needed, then update every"
+        " agent, SDK config or CI secret that uses it. Review recent sandbox"
+        " activity for anything you did not start."
+    ),
+    tags=["ai", "sandbox", "daytona"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2430,4 +2616,14 @@ register(
     # 2026-12-21 — Runway (RunwayML) API key ('key_' + exactly 128 lowercase
     # hex; prefix per the vendor's docs/skill repo, width measured).
     RUNWAY_API_KEY,
+    # 2026-12-21 — Requesty API key ('rqsty-sk-' + 107 base64 + '='; format
+    # and regex per the vendor's own API-key-format page; legacy 'sk-' form
+    # not matched).
+    REQUESTY_API_KEY,
+    # 2026-12-21 — Context7 API key ('ctx7sk-' + lowercase UUID; prefix per
+    # the vendor's own CLI constant, UUID width measured on public samples).
+    CONTEXT7_API_KEY,
+    # 2026-12-21 — Daytona API key ('dtn_' + 64 lowercase hex; prefix per the
+    # vendor's own helm-charts script, width measured on public samples).
+    DAYTONA_API_KEY,
 )

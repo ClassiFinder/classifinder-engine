@@ -3680,6 +3680,71 @@ DOCUMENSO_API_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# DATADOG — PERSONAL ACCESS TOKEN (2026-12-21)
+# ===================================================
+
+# Datadog personal access tokens are 'ddpat_' + a 22-character alphanumeric
+# alias + '_' + a 36-character alphanumeric secret-and-checksum (65 total).
+# The width comes from Datadog's own CloudFormation quickstart, whose APPKey
+# AllowedPattern accepts ddpat_[a-zA-Z0-9]{22}_[a-zA-Z0-9]{36} (the same
+# AllowedPattern that sourced datadog_app_key_ddapp); Datadog's PAT docs
+# describe the ddpat_<alias>_<secret><checksum> structure.
+#
+# Guards refuse [A-Za-z0-9_] on both sides. The six-character literal prefix
+# plus a fixed composite layout is self-identifying: confidence_base 0.95.
+# Severity critical: a PAT carries the creating user's API and application
+# permissions.
+
+DATADOG_PERSONAL_ACCESS_TOKEN = SecretPattern(
+    id="datadog_personal_access_token",
+    name="Datadog Personal Access Token (ddpat_ prefixed)",
+    description=(
+        "Datadog personal access token — the literal 'ddpat_' prefix, a"
+        " 22-character alphanumeric alias, '_' and a 36-character alphanumeric"
+        " secret with checksum. Calls the Datadog API with the creating user's"
+        " permissions, in place of an API key + application key pair."
+    ),
+    provider="datadog",
+    severity="critical",
+    # Layout and widths per the APPKey AllowedPattern in Datadog's own
+    # CloudFormation quickstart (aws_quickstart/main_extended_workflow.yaml);
+    # structure per https://docs.datadoghq.com/account_management/personal-access-tokens/
+    # Source: https://github.com/DataDog/cloudformation-template/blob/master/aws_quickstart/main_extended_workflow.yaml
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>ddpat_[A-Za-z0-9]{22}_[A-Za-z0-9]{36})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'ddpat_' prefix + fixed composite layout carry the precision
+    context_keywords=[
+        "datadog",
+        "DD_APP_KEY",
+        "DD_PAT",
+        "DATADOG_PAT",
+        "DD-APPLICATION-KEY",
+        "personal_access_token",
+    ],
+    known_test_values={
+        # Single-character masks — how redacted configs render this token.
+        # Built by concatenation so no contiguous key-shaped literal sits in
+        # source.
+        "dd" + "pat_" + fill * 22 + "_" + fill * 36
+        for fill in ("x", "X", "0", "a")
+    },
+    recommendation=(
+        "Revoke this personal access token in Datadog (Personal Settings >"
+        " Access Tokens) and create a replacement with the narrowest scopes"
+        " needed, then update every integration, Terraform provider or CI"
+        " secret that uses it. Review the audit trail for unexpected API"
+        " activity under the token owner's identity."
+    ),
+    tags=["monitoring", "datadog"],
+)
+
+
 register(
     SLACK_BOT_TOKEN,
     SLACK_USER_TOKEN,
@@ -3814,4 +3879,8 @@ register(
     # prefix per the vendor's own CLI source comment, charset and floor per
     # the vendor's own key-shape regex).
     CORALOGIX_PERSONAL_API_KEY,
+    # 2026-12-21 — Datadog personal access token ('ddpat_' + 22 alphanumeric
+    # + '_' + 36 alphanumeric; per the vendor's own CloudFormation
+    # AllowedPattern).
+    DATADOG_PERSONAL_ACCESS_TOKEN,
 )

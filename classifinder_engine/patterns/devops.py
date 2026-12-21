@@ -4691,6 +4691,141 @@ APOLLO_GRAPH_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# CHECKLY — USER API KEY (2026-12-21)
+# ===================================================
+
+# Checkly user API keys start with 'cu_': the vendor's own CLI error-report
+# scrubber (packages/cli/src/services/error-reporting/scrub.ts) redacts
+# "Checkly user (cu_) and service (sv_) API keys" with
+# \b(?:cu|sv)_[A-Za-z0-9]{8,}\b. The body width and alphabet (exactly 32
+# lowercase hex) were measured on public samples; every one was cu_ + 32
+# lowercase hex. Service ('sv_') keys are not matched — their width is not
+# established.
+#
+# The three-character prefix is short, so guards refuse [A-Za-z0-9_-] on both
+# sides (no 'menu_' / 'ecu_' / 'my-cu_' carve-outs) and the body is pinned to
+# exactly 32 lowercase hex. confidence_base 0.88 (kept >= 0.85 so the FP
+# wordlist cannot sink real keys), lifted by Checkly context keywords.
+# Severity high: the key manages checks, alert channels and environment
+# variables (which often hold other secrets) for the account.
+
+CHECKLY_API_KEY = SecretPattern(
+    id="checkly_api_key",
+    name="Checkly User API Key",
+    description=(
+        "Checkly user API key — the literal 'cu_' prefix followed by exactly 32"
+        " lowercase hex characters. Authenticates the Checkly CLI / API"
+        " (CHECKLY_API_KEY) to manage checks, alerting and environment variables"
+        " for the account."
+    ),
+    provider="checkly",
+    severity="high",
+    # Prefix per the vendor's own CLI error-report scrubber; 32-hex width
+    # measured on public samples. Guards ours.
+    # Source: https://github.com/checkly/checkly-cli/blob/main/packages/cli/src/services/error-reporting/scrub.ts
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>cu_[0-9a-f]{32})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.88,
+    entropy_threshold=0.0,  # guards + exact 32-hex body carry the precision
+    context_keywords=[
+        "checkly",
+        "CHECKLY_API_KEY",
+        "CHECKLY_ACCOUNT_ID",
+        "api.checklyhq.com",
+        "api_key",
+        "Authorization",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no contiguous
+        # key-shaped literal sits in source.
+        "c" + "u_" + fill * 32
+        for fill in ("0", "a", "f")
+    },
+    recommendation=(
+        "Revoke this user API key in Checkly (User settings > API keys) and"
+        " create a replacement, then update the CI secret or CLI environment"
+        " (CHECKLY_API_KEY) that uses it. Rotate any secrets stored as Checkly"
+        " environment variables and review recent account changes."
+    ),
+    tags=["devops", "monitoring", "checkly"],
+)
+
+
+# ===================================================
+# SOCKET — API TOKEN (2026-12-21)
+# ===================================================
+
+# Socket (supply-chain security) API tokens are 'sktsec_' + 44 base64url
+# characters + a '_api' suffix (55 total); agent tokens end in '_agent'
+# instead. The width and suffixes come from the vendor's own socket-patch
+# client (crates/socket-patch-core/src/api/client.rs, validate_token_shape and
+# its tests: "7-char prefix + 44 random chars + 4-char _api suffix = 55
+# chars, matching the server's SOCKET_TOKEN_REGEXP"). The '-' and '_' in the
+# body alphabet are confirmed by the public demo key in socket-cli.
+#
+# That demo key (PUBLIC_API_KEY_PREFIX 'sktsec_t_…') is intentionally public
+# and is registered as a known test value, as are all-'x' / all-'0' fillers
+# used in the vendor's own tests. Guards refuse [A-Za-z0-9_-] on both sides.
+# confidence_base 0.95. Severity high: the token reads org scan data and can
+# change org settings / policies within its scopes.
+
+SOCKET_API_TOKEN = SecretPattern(
+    id="socket_api_token",
+    name="Socket Security API Token",
+    description=(
+        "Socket Security API token — the literal 'sktsec_' prefix, 44 base64url"
+        " characters and an '_api' (or agent-token '_agent') suffix."
+        " Authenticates the Socket CLI / API for an organization within the"
+        " token's scopes."
+    ),
+    provider="socket",
+    severity="high",
+    # Width and suffixes per the vendor's own token-shape validator in
+    # socket-patch; body alphabet per socket-cli's public demo key. Guards ours.
+    # Source: https://github.com/SocketDev/socket-patch/blob/main/crates/socket-patch-core/src/api/client.rs
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>sktsec_[A-Za-z0-9_-]{44}_(?:api|agent))"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'sktsec_' prefix + fixed width + suffix carry the precision
+    context_keywords=[
+        "socket",
+        "SOCKET_SECURITY_API_KEY",
+        "SOCKET_SECURITY_API_TOKEN",
+        "SOCKET_API_TOKEN",
+        "SOCKET_CLI_API_TOKEN",
+        "api_token",
+    ],
+    known_test_values={
+        # socket-cli's intentionally public demo key (PUBLIC_API_KEY in
+        # src/constants/runtime.mts). Built by concatenation so no contiguous
+        # key-shaped literal sits in source.
+        "sktsec" + "_t_--RAN5U4ivauy4w37" + "-6aoKyYPDt5ZbaT5JBVMqiwKo" + "_api",
+    }
+    | {
+        # Fillers used by the vendor's own tests and redacted configs.
+        "sktsec" + "_" + fill * 44 + suffix
+        for fill in ("x", "X", "0", "a")
+        for suffix in ("_api", "_agent")
+    },
+    recommendation=(
+        "Revoke this token in the Socket dashboard (Settings > API Tokens) and"
+        " create a replacement with the narrowest scopes needed, then update"
+        " every CI secret or CLI config (SOCKET_SECURITY_API_TOKEN) that uses"
+        " it. Review the organization's audit log for unexpected changes."
+    ),
+    tags=["devops", "supply-chain", "socket"],
+)
+
+
 register(
     # Part 2.1 — DevOps / CI-CD / Observability
     DATABRICKS_API_TOKEN,
@@ -4877,4 +5012,10 @@ register(
     # 22 base64url; shape per the vendor's own Rover docs example; 'user:'
     # personal keys and 'ak_v2_' subgraph keys not matched).
     APOLLO_GRAPH_API_KEY,
+    # 2026-12-21 — Checkly user API key ('cu_' + 32 lowercase hex; prefix per
+    # the vendor's own CLI scrubber, width measured on public samples).
+    CHECKLY_API_KEY,
+    # 2026-12-21 — Socket API token ('sktsec_' + 44 base64url + '_api' /
+    # '_agent'; per the vendor's own socket-patch token-shape validator).
+    SOCKET_API_TOKEN,
 )
