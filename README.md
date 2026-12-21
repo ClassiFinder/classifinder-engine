@@ -180,7 +180,7 @@ docker run --rm --entrypoint sh ghcr.io/classifinder/classifinder:latest -c 'ls 
 
 ## The Hosted Service
 
-Don't want to run a container? [ClassiFinder](https://classifinder.ai) hosts the same server as a fast, stateless API with auth, rate limiting, a Python SDK (`pip install classifinder`), and a LangChain integration. Free tier: 60 requests/minute, no credit card required.
+To try ClassiFinder without running a container, [classifinder.ai](https://classifinder.ai) hosts the same server as a free API, limited to 60 requests a minute. There is no paid version. The Python SDK (`pip install classifinder`) and its LangChain integration work with either.
 
 Want a ready-to-use CLI? [cfsniff](https://github.com/ClassiFinder/cfsniff) wraps the ClassiFinder API to scan files, shell history, and configs for secrets (`pipx install cfsniff`).
 
