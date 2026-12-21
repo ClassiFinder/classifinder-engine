@@ -1,6 +1,6 @@
 [project]
 name = "classifinder-engine"
-version = "0.1.4"
+version = "0.1.5"
 description = "Standalone secret + prompt-injection detection engine — 500+ detection patterns, zero dependencies"
 readme = "README.md"
 license = {text = "MIT"}
