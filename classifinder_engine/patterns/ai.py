@@ -2523,6 +2523,63 @@ DAYTONA_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# MEM0 API KEY (2026-12-22)
+# ===================================================
+# Mem0's own installer script states "The key starts with 'm0-'" and checks
+# ^m0-. The vendor does not document the body: 40 mixed-case alphanumeric was
+# measured from observed keys, so treat the width as empirical.
+#
+# 'm0-' is only three characters, so precision comes from the exact width, the
+# strict guards and an entropy gate. The likeliest look-alike is a milestone or
+# build tag carrying a 40-hex commit SHA ('m0-<sha1>'). A 43-character hex value
+# tops out near 4.1 bits, while random base62 keys sit at ~4.3 and above, so 4.15
+# separates them. Base 0.85 keeps the FP wordlist off real keys, and keeps a
+# gated value under the default 0.5 cut even with the full context boost.
+
+MEM0_API_KEY = SecretPattern(
+    id="mem0_api_key",
+    name="Mem0 API Key",
+    description=(
+        "Mem0 API key (hosted memory layer for AI agents) — the literal 'm0-'"
+        " prefix followed by exactly 40 alphanumeric characters. Authenticates"
+        " to api.mem0.ai, where it can read, write and delete the memories"
+        " stored for the owner's users and agents."
+    ),
+    provider="mem0",
+    severity="high",
+    # Source: https://github.com/mem0ai/mem0/blob/main/examples/nemoclaw/install-mem0-plugin.sh
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>m0-[A-Za-z0-9]{40})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.85,
+    entropy_threshold=4.15,  # above any 40-hex SHA body, below random base62
+    context_keywords=[
+        "mem0",
+        "MEM0_API_KEY",
+        "api.mem0.ai",
+        "app.mem0.ai",
+        "MemoryClient",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no contiguous
+        # key-shaped literal sits in source.
+        "m" + "0-" + fill * 40
+        for fill in ("x", "X", "0", "a")
+    },
+    recommendation=(
+        "Delete this key in the Mem0 dashboard (app.mem0.ai > API Keys), create"
+        " a replacement and update MEM0_API_KEY wherever it is set (agent"
+        " configs, MCP servers, CI secrets). Review the project's memories for"
+        " reads, writes or deletions you did not make."
+    ),
+    tags=["ai", "mem0", "memory", "agents"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2626,4 +2683,7 @@ register(
     # 2026-12-21 — Daytona API key ('dtn_' + 64 lowercase hex; prefix per the
     # vendor's own helm-charts script, width measured on public samples).
     DAYTONA_API_KEY,
+    # 2026-12-22 — Mem0 API key ('m0-' + 40 alphanumeric; prefix per the
+    # vendor's own installer script, width measured from observed keys).
+    MEM0_API_KEY,
 )
