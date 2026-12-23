@@ -2523,6 +2523,57 @@ DAYTONA_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# VOYAGE AI API KEY (2026-12-23)
+# ===================================================
+# Voyage's Python SDK tests use 'pa-' keys for api.voyageai.com ('al-' keys are
+# MongoDB-issued and out of scope here). The vendor documents neither the body
+# charset nor the length: exactly 43 base64url characters was measured, so
+# treat the width as empirical.
+#
+# 'pa-' is a very short prefix, so the anchor is the exact 43-char width, strict
+# boundaries on both sides and an entropy floor (4.2 bits) that sinks
+# hyphenated look-alikes such as 46-character CSS class or slug names.
+# Confidence base 0.85 (kept >= 0.85 so the FP wordlist cannot sink real keys),
+# severity high: the key spends the account's embedding and rerank quota.
+
+VOYAGE_API_KEY = SecretPattern(
+    id="voyage_api_key",
+    name="Voyage AI API Key",
+    description=(
+        "Voyage AI API key — the 'pa-' prefix followed by exactly 43 base64url"
+        " characters. Read from VOYAGE_API_KEY and sent as a bearer token to"
+        " api.voyageai.com for embedding and reranking requests."
+    ),
+    provider="voyage",
+    severity="high",
+    # Source: https://github.com/voyage-ai/voyageai-python/blob/main/tests/test_unit.py and https://github.com/voyage-ai/voyageai-python/blob/main/voyageai/util.py ('pa-' prefix); 43-char width measured, independently authored.
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>pa-[A-Za-z0-9_-]{43})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.85,
+    entropy_threshold=4.2,
+    context_keywords=[
+        "VOYAGE_API_KEY",
+        "voyage",
+        "voyageai",
+        "api.voyageai.com",
+    ],
+    # Single-character masks. Built by concatenation so no scannable key
+    # literal exists in source.
+    known_test_values={"p" + "a-" + fill * 43 for fill in ("x", "X", "0")},
+    recommendation=(
+        "Revoke the key in the Voyage AI dashboard and create a new one, then"
+        " store it in VOYAGE_API_KEY outside source control. Review the account's"
+        " usage for requests you do not recognise."
+    ),
+    tags=["ai", "voyage", "embeddings", "api-key"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2626,4 +2677,7 @@ register(
     # 2026-12-21 — Daytona API key ('dtn_' + 64 lowercase hex; prefix per the
     # vendor's own helm-charts script, width measured on public samples).
     DAYTONA_API_KEY,
+    # 2026-12-23 — Voyage AI API key ('pa-' + exactly 43 base64url; prefix per
+    # the vendor SDK's tests, width measured).
+    VOYAGE_API_KEY,
 )
