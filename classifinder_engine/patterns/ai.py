@@ -2523,6 +2523,63 @@ DAYTONA_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# STEEL (STEEL.DEV) API KEY (2026-12-24)
+# ===================================================
+# Steel (headless browser API for AI agents) keys are read from STEEL_API_KEY.
+# The vendor's API-key page states that the key starts with 'ste-'. The
+# 99-character alphanumeric body is NOT stated in vendor docs; it was measured
+# on a very small sample, so treat the width and alphabet as empirical.
+#
+# 'ste-' is a short prefix, so the anchor is the exact 99-character width plus
+# strict boundaries on both sides ('_' and '-' included): hyphenated slugs,
+# truncated values and longer runs match nothing. entropy_threshold is 0.0
+# because the exact width is the gate. Confidence base 0.85 (kept >= 0.85 so
+# the FP wordlist cannot sink real keys), severity high: the key spends the
+# account's browser-session credits.
+
+STEEL_API_KEY = SecretPattern(
+    id="steel_api_key",
+    name="Steel API Key",
+    description=(
+        "Steel API key (cloud browser sessions for AI agents) — the 'ste-'"
+        " prefix followed by exactly 99 alphanumeric characters. Read from"
+        " STEEL_API_KEY; creates and controls browser sessions billed to the"
+        " account."
+    ),
+    provider="steel",
+    severity="high",
+    # Source: https://steel.dev/docs/account/api-keys ('ste-' prefix vendor-stated); 99-character width measured, independently authored.
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>ste-[A-Za-z0-9]{99})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.85,
+    entropy_threshold=0.0,  # prefix plus exact 99-character width is the anchor
+    context_keywords=[
+        "STEEL_API_KEY",
+        "steelAPIKey",
+        "steel_api_key",
+        "steel-api-key",
+        "steel-sdk",
+        "steel.dev",
+        "steel",
+    ],
+    # Single-character masks. Built by concatenation so no scannable key
+    # literal exists in source.
+    known_test_values={"st" + "e-" + fill * 99 for fill in ("0", "a", "x", "X")},
+    recommendation=(
+        "Delete the key in the Steel dashboard (app.steel.dev) and create a new"
+        " one, then store it in STEEL_API_KEY outside source control. Review the"
+        " account's session history and usage for browser sessions you did not"
+        " start."
+    ),
+    tags=["ai", "steel", "browser-automation", "ai-agents"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2626,4 +2683,7 @@ register(
     # 2026-12-21 — Daytona API key ('dtn_' + 64 lowercase hex; prefix per the
     # vendor's own helm-charts script, width measured on public samples).
     DAYTONA_API_KEY,
+    # 2026-12-24 — Steel API key ('ste-' + 99 alphanumeric; prefix per the
+    # vendor's API-key docs, width measured).
+    STEEL_API_KEY,
 )
