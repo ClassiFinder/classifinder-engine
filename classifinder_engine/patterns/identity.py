@@ -2254,6 +2254,79 @@ THEAUTH_AGENT_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# ORY TALOS API KEY (2026-12-25)
+# ===================================================
+# Ory Talos is Ory's self-hosted API-key service: operators use it to mint keys
+# for their own APIs. A generated key is '<prefix>_v1_<identifier>_<checksum>'.
+#
+# THE FORMAT IS THE VENDOR'S, END TO END (docs page below plus the Apache-2.0
+# source, github.com/ory/talos internal/crypto/keys.go):
+#   prefix      operator-chosen, 1-16 of [A-Za-z0-9_], default 'ory_ak'
+#   identifier  base58 of '<10-digit epoch>:<uuid>' (47 bytes) = always 64 chars
+#   checksum    base58 of a 32-byte HMAC-SHA256 = 44 chars, rarely 43 or 42
+#
+# There is no fixed vendor prefix, so the anchor is the structure: '_v1_', two
+# base58 segments of known width, and strict guards. A segment that is one
+# character too long matches nothing. Other vendors' '<label>_v1_' keys
+# (wandb_v1_, tgp_v1_, dop_v1_) have a single body segment of another width.
+#
+# Not matched: derived macaroons ('mc_v1_' + base64url), derived JWTs and
+# imported keys (arbitrary strings). Talos can also issue PUBLIC keys
+# (prefix.public_current) with an operator-chosen prefix and the same shape; the
+# regex cannot tell those apart, so the description says so.
+
+ORY_TALOS_API_KEY = SecretPattern(
+    id="ory_talos_api_key",
+    name="Ory Talos API Key",
+    description=(
+        "API key issued by an Ory Talos deployment — an operator-chosen prefix"
+        " of 1-16 characters (default 'ory_ak'), '_v1_', a 64-character base58"
+        " identifier, '_' and a 42-44 character base58 checksum. Authenticates"
+        " to whichever API the operator protects with Talos. Talos can also"
+        " issue public keys that appear to share this shape, so check the"
+        " prefix against the deployment's configuration."
+    ),
+    provider="ory",
+    severity="high",
+    # Source: https://www.ory.com/docs/talos/reference/token-format
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>[A-Za-z0-9_]{1,16}_v1_"
+        r"[1-9A-HJ-NP-Za-km-z]{64}_[1-9A-HJ-NP-Za-km-z]{42,44})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.90,
+    entropy_threshold=0.0,  # the two fixed-width base58 segments carry the precision
+    context_keywords=[
+        "ory",
+        "talos",
+        "TALOS_API_KEY",
+        "ORY_TALOS",
+        "ory_ak",
+    ],
+    known_test_values={
+        # Single-character masks under common prefixes. Built by concatenation.
+        prefix + "_v" + "1_" + fill * 64 + "_" + fill * 44
+        for prefix in ("ory_ak", "prod", "dev", "test")
+        for fill in ("x", "X", "1", "A")
+    }
+    | {
+        # The example key printed on the vendor's token-format page.
+        "prod_v" + "1_" + "QixobFgVufjZNuoYXKtn78NAqFVroyN5"
+        "18nRaK3WD3nxTNufzwJq9sjdrDMrcyP2" + "_" + "3wyBJBd2KxqXK117oqGWZz"
+        "JU85Nv7C9vKWj9nVSqbEby"
+    },
+    recommendation=(
+        "Revoke this key through the Ory Talos admin API of the deployment that"
+        " issued it, then issue a replacement for the affected client. Review"
+        " that API's access logs for use of the key during the exposure window."
+    ),
+    tags=["identity", "ory", "talos", "api-key"],
+)
+
+
 register(
     ATLASSIAN_API_TOKEN,
     ONEPASSWORD_SECRET_KEY,
@@ -2344,4 +2417,8 @@ register(
     # 2026-12-21 — theAuth agent token ('ta_' / legacy 'kv_' + 43 base64url,
     # constrained last char; per the vendor's own published scanner regex).
     THEAUTH_AGENT_TOKEN,
+    # 2026-12-25 — Ory Talos API key ('<prefix>_v1_' + 64 base58 + '_' + 42-44
+    # base58; operator-chosen prefix, default 'ory_ak'; per the vendor's own
+    # token-format reference and Apache-2.0 source).
+    ORY_TALOS_API_KEY,
 )
