@@ -15,6 +15,7 @@ Pattern design notes:
   rely on context keywords (COHERE_API_KEY, cohere, etc.) for confidence.
 """
 
+import base64
 import re
 
 from .registry import SecretPattern, register
@@ -2523,6 +2524,76 @@ DAYTONA_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# ZENML SERVICE ACCOUNT API KEY (2026-12-26)
+# ===================================================
+# A ZenML server issues API keys to service accounts so pipelines and CI can
+# authenticate without a user login. The client reads ZENML_STORE_API_KEY.
+#
+# THE FORMAT IS THE VENDOR'S, END TO END (Apache-2.0 source, pinned commit below):
+#   constants.py          ZENML_API_KEY_PREFIX = "ZENKEY_"
+#   api_key.py            encode() = prefix + base64(model_dump_json())
+#   api_key_schemas.py    key = token_hex(32), id = UUID
+# The payload is compact JSON, {"id":"<36-char uuid>","key":"<64 hex>"}: always
+# 118 bytes, so always 160 base64 characters. '{"id":"' fixes the first nine
+# ('eyJpZCI6I') and the closing '}' fixes the last four ('fQ==').
+#
+# The key ends in '=', so a trailing \b would fail on it; a lookahead is used.
+# ZenML Pro keys ('ZENPROKEY_') have no public generator and are not matched.
+
+ZENML_API_KEY = SecretPattern(
+    id="zenml_api_key",
+    name="ZenML Service Account API Key",
+    description=(
+        "API key for a ZenML server service account — 'ZENKEY_' followed by 160"
+        " base64 characters encoding the key's ID and secret. Authenticates to"
+        " the ZenML server with the permissions of that service account."
+    ),
+    provider="zenml",
+    severity="high",
+    # Source: https://github.com/zenml-io/zenml/blob/f5c887998de2b426c875f6d47d70e18a084c76b4/src/zenml/models/v2/core/api_key.py
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>ZENKEY_eyJpZCI6I[A-Za-z0-9+/]{147}fQ==)"
+        r"(?![A-Za-z0-9+/=])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # vendor prefix, constant head/tail and exact width
+    context_keywords=[
+        "zenml",
+        "ZENML_STORE_API_KEY",
+        "ZENML_STORE_URL",
+        "service_account",
+        "service-account",
+    ],
+    known_test_values={
+        # Filler payloads: the nil UUID with a single repeated hex digit.
+        "ZEN"
+        + "KEY_"
+        + base64.b64encode(
+            (
+                '{"id":"00000000-0000-0000-0000-000000000000","key":"' + fill * 64 + '"}'
+            ).encode()
+        ).decode()
+        for fill in ("0", "1", "a", "f")
+    }
+    | {
+        # Single-character masks of the variable part.
+        "ZEN" + "KEY_" + "eyJpZCI6I" + fill * 147 + "fQ=="
+        for fill in ("x", "X", "A", "0")
+    },
+    recommendation=(
+        "Rotate the key with 'zenml service-account api-key <service-account>"
+        " rotate <key-name>' and leave --retain at 0 so the old key stops working"
+        " immediately, or delete it if it is no longer needed. Then update"
+        " ZENML_STORE_API_KEY wherever it is used and review the server for"
+        " activity by that service account."
+    ),
+    tags=["ai", "mlops", "zenml", "api-key", "service-account"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2626,4 +2697,7 @@ register(
     # 2026-12-21 — Daytona API key ('dtn_' + 64 lowercase hex; prefix per the
     # vendor's own helm-charts script, width measured on public samples).
     DAYTONA_API_KEY,
+    # 2026-12-26 — ZenML service account API key ('ZENKEY_' + 160 base64 of a
+    # compact id/key JSON payload; per the vendor's own Apache-2.0 source).
+    ZENML_API_KEY,
 )
