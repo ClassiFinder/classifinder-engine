@@ -1355,6 +1355,63 @@ COSIGN_ENCRYPTED_PRIVATE_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# INFLUXDB 3 API TOKEN (2026-12-27)
+# ===================================================
+# An InfluxDB 3 server issues these for its operator token, named admin tokens
+# and resource tokens. Clients read INFLUXDB3_AUTH_TOKEN or send the token as
+# 'Authorization: Bearer ...'.
+#
+# THE FORMAT IS THE VENDOR'S, END TO END: create_token_and_hash() appends
+# URL_SAFE_NO_PAD base64 of 64 OsRng bytes to 'apiv3_'. 512 bits is always 86
+# characters, and the last one carries only two significant bits, so it is
+# always A, Q, g or w. '-' and '_' are body characters, so explicit
+# lookarounds are used instead of \b.
+# InfluxDB v2 tokens have no prefix and are not matched.
+
+INFLUXDB3_API_TOKEN = SecretPattern(
+    id="influxdb3_api_token",
+    name="InfluxDB 3 API Token",
+    description=(
+        "InfluxDB 3 API token — the literal 'apiv3_' prefix followed by 86"
+        " base64url characters encoding 64 random bytes. Authenticates to the"
+        " InfluxDB 3 HTTP API and CLI; an admin token grants full control of the"
+        " server, including its databases and other tokens."
+    ),
+    provider="influxdata",
+    severity="high",
+    # Source: https://github.com/influxdata/influxdb/blob/185688a5a813016c0d26ec10abbad2ca770670ed/influxdb3_catalog/src/catalog.rs#L319-L328
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>apiv3_[A-Za-z0-9_-]{85}[AQgw])"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # vendor prefix, exact width and constrained last character
+    context_keywords=[
+        "influx",
+        "influxdb3",
+        "INFLUXDB3_AUTH_TOKEN",
+        "Bearer",
+        "token",
+    ],
+    known_test_values={
+        # Single-character masks closed with each legal final character.
+        "api" + "v3_" + fill * 85 + last
+        for fill in ("0", "a", "A", "x", "X")
+        for last in ("A", "Q", "g", "w")
+    },
+    recommendation=(
+        "Revoke the token: run 'influxdb3 create token --admin --regenerate' for"
+        " the operator token, or delete a named token with 'influxdb3 delete"
+        " token' and create a replacement. Then update INFLUXDB3_AUTH_TOKEN and"
+        " every client that used it, and review the server for unexpected"
+        " queries, writes, databases or tokens."
+    ),
+    tags=["database", "influxdb", "time-series", "api-token"],
+)
+
 
 register(
     POSTGRES_CONNECTION_STRING,
@@ -1400,4 +1457,7 @@ register(
     # PuTTY Appendix C) and cosign / Sigstore encrypted PEM private key.
     PUTTY_PPK_PRIVATE_KEY,
     COSIGN_ENCRYPTED_PRIVATE_KEY,
+    # 2026-12-27 — InfluxDB 3 API token ('apiv3_' + 86 base64url = 64 random
+    # bytes; per the vendor's own create_token_and_hash()).
+    INFLUXDB3_API_TOKEN,
 )
