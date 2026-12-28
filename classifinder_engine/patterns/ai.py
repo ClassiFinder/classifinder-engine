@@ -2523,6 +2523,66 @@ DAYTONA_API_KEY = SecretPattern(
 )
 
 
+# ===================================================
+# LANGWATCH API KEY (2026-12-28)
+# ===================================================
+# LangWatch issues these from Settings > API Keys. Clients read
+# LANGWATCH_API_KEY and send 'Authorization: Bearer ...' and 'X-Auth-Token'.
+#
+# THE FORMAT IS THE VENDOR'S, END TO END: generate() returns the prefix, a
+# 16-character lookup id, '_' and a 48-character secret, both drawn from the
+# 62-character alphanumeric alphabet, and the contract's API_KEY_BODY_REGEX
+# pins the same body. The key-creation service passes 'ik-lw-' instead of
+# 'sk-lw-' for ingestion keys. '_' and '-' are key characters, so explicit
+# lookarounds are used instead of \b.
+# NOT MATCHED: legacy project keys ('sk-lw-' + 48 characters, which may contain
+# '_' and '-') and legacy personal access tokens ('pat-lw-').
+
+LANGWATCH_API_KEY = SecretPattern(
+    id="langwatch_api_key",
+    name="LangWatch API Key",
+    description=(
+        "LangWatch API key — the literal 'sk-lw-' (API key) or 'ik-lw-'"
+        " (ingestion key) prefix, a 16-character alphanumeric lookup id, an"
+        " underscore and a 48-character alphanumeric secret. An API key reads and"
+        " manages whatever its scope and permissions allow, up to a whole"
+        " organization's LLM traces; an ingestion key can only write traces to"
+        " one project."
+    ),
+    provider="langwatch",
+    severity="high",
+    # Source: https://github.com/langwatch/langwatch/blob/186531d581e4899775ae48d85e12c4b4102bb381/modules/api-key/process/src/services/api-key-token.service.ts
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>[si]k-lw-[0-9A-Za-z]{16}_[0-9A-Za-z]{48})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # vendor prefix, fixed separator and exact widths
+    context_keywords=[
+        "langwatch",
+        "LANGWATCH_API_KEY",
+        "X-Auth-Token",
+        "Bearer",
+        "api_key",
+    ],
+    known_test_values={
+        # Single-character masks for both prefixes.
+        prefix + "-lw-" + fill * 16 + "_" + fill * 48
+        for prefix in ("sk", "ik")
+        for fill in ("0", "a", "A", "x", "X")
+    },
+    recommendation=(
+        "Revoke the key in LangWatch under Settings > API Keys and create a"
+        " replacement with the narrowest scope and permissions that work. Then"
+        " update LANGWATCH_API_KEY and every client that used it, and review the"
+        " projects in its scope for unexpected reads, changes or traces."
+    ),
+    tags=["ai", "langwatch", "llm-observability", "api-key"],
+)
+
+
 register(
     OPENAI_API_KEY,
     ANTHROPIC_API_KEY,
@@ -2626,4 +2686,7 @@ register(
     # 2026-12-21 — Daytona API key ('dtn_' + 64 lowercase hex; prefix per the
     # vendor's own helm-charts script, width measured on public samples).
     DAYTONA_API_KEY,
+    # 2026-12-28 — LangWatch API key ('sk-lw-' / 'ik-lw-' + 16 alphanumeric +
+    # '_' + 48 alphanumeric; per the vendor's own token generator).
+    LANGWATCH_API_KEY,
 )
