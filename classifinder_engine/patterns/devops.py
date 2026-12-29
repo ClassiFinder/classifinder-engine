@@ -4826,6 +4826,62 @@ SOCKET_API_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# WEBLATE API TOKEN (2026-12-29)
+# ===================================================
+# Weblate is an open-source translation platform (hosted and self-hosted). Its
+# REST API takes the token as 'Authorization: Token ...' or 'Bearer ...', and
+# the wlc client reads it from WLC_KEY or a [keys] config section.
+#
+# THE FORMAT IS THE VENDOR'S (source at a pinned commit, linked below):
+#   weblate/utils/token.py     get_token(scope) = scope + "_" + 36 characters
+#                              from Django's get_random_string (a-zA-Z0-9)
+#   weblate/accounts/utils.py  scope is wlu (user), wlp (project), wls (site)
+#
+# get_token("discovery") makes a state value, not an API token, so it is left
+# out. Older user tokens without a prefix are not matched either.
+
+WEBLATE_API_TOKEN = SecretPattern(
+    id="weblate_api_token",
+    name="Weblate API Token",
+    description=(
+        "API token for the Weblate translation platform — 'wlu_' (user), 'wlp_'"
+        " (project) or 'wls_' (site-wide) followed by 36 alphanumeric characters."
+        " Grants REST API access with the permissions of that user or token."
+    ),
+    provider="weblate",
+    severity="high",
+    # Source: https://github.com/WeblateOrg/weblate/blob/2f9cde7498f2c9c4ddfc4d600d6ce92b2ca74472/weblate/utils/token.py
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])(?P<secret>wl[ups]_[A-Za-z0-9]{36})(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # vendor prefix and exact width
+    context_keywords=[
+        "weblate",
+        "WLC_KEY",
+        "WLC_URL",
+        "WEBLATE_API_TOKEN",
+        "WEBLATE_API_KEY",
+    ],
+    known_test_values={
+        # Single-character masks of the body.
+        "wl" + scope + "_" + fill * 36
+        for scope in ("u", "p", "s")
+        for fill in ("x", "X", "0", "a", "A")
+    },
+    recommendation=(
+        "Revoke the token in Weblate. For 'wlu_', reset it on the API access tab"
+        " of the user profile. For 'wlp_', delete it on the project's API access"
+        " tab. For 'wls_', a site administrator deletes it under API tokens in the"
+        " management interface. Then create a new token, update WLC_KEY or the wlc"
+        " config, and review recent changes made with the old one."
+    ),
+    tags=["devops", "localization", "weblate", "api-token"],
+)
+
+
 register(
     # Part 2.1 — DevOps / CI-CD / Observability
     DATABRICKS_API_TOKEN,
@@ -5018,4 +5074,7 @@ register(
     # 2026-12-21 — Socket API token ('sktsec_' + 44 base64url + '_api' /
     # '_agent'; per the vendor's own socket-patch token-shape validator).
     SOCKET_API_TOKEN,
+    # 2026-12-29 — Weblate API token ('wlu_' / 'wlp_' / 'wls_' + 36
+    # alphanumeric; per the vendor's own get_token() generator).
+    WEBLATE_API_TOKEN,
 )
