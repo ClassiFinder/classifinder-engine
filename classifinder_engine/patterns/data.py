@@ -2168,6 +2168,52 @@ CRUNCHY_BRIDGE_API_KEY = SecretPattern(
     tags=["data", "crunchy-bridge", "database", "postgres", "api-key"],
 )
 
+PAPRA_API_KEY = SecretPattern(
+    id="papra_api_key",
+    name="Papra API Key",
+    description=(
+        "Papra API key — the literal 'ppapi_' prefix followed by exactly 64"
+        " alphanumeric characters, 70 characters in all. Sent as a Bearer token"
+        " to the Papra document-management API and grants access to the"
+        " organization's documents, within the permissions chosen for the key."
+    ),
+    provider="papra",
+    severity="high",
+    # API_KEY_PREFIX 'ppapi', API_KEY_TOKEN_LENGTH 64 and API_KEY_TOKEN_REGEX
+    # in the vendor's own api-keys.constants.ts; api-keys.services.ts joins them
+    # with '_' and draws the body from an A-Z a-z 0-9 alphabet.
+    # Independently authored; no third-party detector consulted.
+    # Source: https://github.com/papra-hq/papra/blob/main/apps/papra-server/src/modules/api-keys/api-keys.constants.ts
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?P<secret>ppapi_[A-Za-z0-9]{64})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # vendor prefix plus fixed 64-char body carries the precision
+    context_keywords=[
+        "papra",
+        "PAPRA_API_KEY",
+        "PAPRA_API_TOKEN",
+        "api key",
+        "Bearer",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no scannable key
+        # literal exists in source.
+        "ppapi" + "_" + fill * 64
+        for fill in ("0", "a", "x", "X")
+    },
+    recommendation=(
+        "Delete the API key in Papra's API keys settings and create a new one with"
+        " only the permissions it needs, then update every script and integration"
+        " that used it. Review the organization's documents for access or changes"
+        " you did not make."
+    ),
+    tags=["data", "papra", "documents", "api-key"],
+)
+
 
 register(
     CLICKHOUSE_CLOUD_API_SECRET_KEY,
@@ -2258,4 +2304,7 @@ register(
     # prefix enforced by the vendor's CLI and Terraform provider, width per the
     # vendor's API docs example).
     CRUNCHY_BRIDGE_API_KEY,
+    # 2026-12-30 — Papra API key ('ppapi_' + 64 alphanumeric = 70 chars;
+    # per the vendor's own api-keys.constants.ts).
+    PAPRA_API_KEY,
 )
