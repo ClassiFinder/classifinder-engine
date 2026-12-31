@@ -2616,6 +2616,52 @@ BREX_USER_TOKEN = SecretPattern(
 )
 
 
+MIDDAY_API_KEY = SecretPattern(
+    id="midday_api_key",
+    name="Midday API Key",
+    description=(
+        "Midday API key — the literal 'mid_' prefix followed by exactly 64"
+        " lowercase hexadecimal characters, 68 characters in all. Sent as a Bearer"
+        " token to the Midday API and grants access to the team's financial data,"
+        " within the scopes chosen for the key."
+    ),
+    provider="midday",
+    severity="high",
+    # generateApiKey() in the vendor's own api-keys.ts returns 'mid_' +
+    # randomBytes(32).toString("hex"); isValidApiKeyFormat() checks length 68.
+    # Independently authored; no third-party detector consulted, no code copied.
+    # Source: https://github.com/midday-ai/midday/blob/main/packages/db/src/utils/api-keys.ts
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>mid_[0-9a-f]{64})"
+        r"(?![A-Za-z0-9_])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # vendor prefix plus fixed 64-hex body carries the precision
+    context_keywords=[
+        "midday",
+        "MIDDAY_API_KEY",
+        "MIDDAY_API_TOKEN",
+        "api key",
+        "Bearer",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no scannable key
+        # literal exists in source.
+        "mid" + "_" + fill * 64
+        for fill in ("0", "1", "a", "f")
+    },
+    recommendation=(
+        "Revoke the key in Midday's API key settings and create a new one with only"
+        " the scopes it needs, then update every script and integration that used"
+        " it. Review the team's financial data for access or changes you did not"
+        " make."
+    ),
+    tags=["payment", "midday", "finance", "api-key"],
+)
+
+
 register(
     STRIPE_LIVE_SECRET_KEY,
     STRIPE_TEST_SECRET_KEY,
@@ -2707,4 +2753,7 @@ register(
     # 2026-12-21 — Brex user token ('bxt_' + 36 alphanumeric; width per the
     # full-width example in the vendor's own authentication guide).
     BREX_USER_TOKEN,
+    # 2026-12-31 — Midday API key ('mid_' + 64 lowercase hex = 68 chars; per
+    # the vendor's own generateApiKey()).
+    MIDDAY_API_KEY,
 )
