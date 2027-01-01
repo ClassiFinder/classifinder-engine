@@ -4826,6 +4826,60 @@ SOCKET_API_TOKEN = SecretPattern(
 )
 
 
+# ===================================================
+# KARAKEEP — API KEY (2027-01-01)
+# ===================================================
+
+# Karakeep (self-hostable bookmark manager, formerly Hoarder) API keys are
+# 'ak2_' + keyId (randomBytes(10) as hex, 20 chars) + '_' + secret
+# (randomBytes(16) as hex, 32 chars), 57 in total, per both generateApiKey and
+# regenerateApiKey in the vendor's packages/trpc/auth.ts. The parser still
+# accepts legacy 'ak1_' keys, but their widths are unverified so they are not
+# matched. Severity high: by default a key has full access to the account.
+
+KARAKEEP_API_KEY = SecretPattern(
+    id="karakeep_api_key",
+    name="Karakeep API Key",
+    description=(
+        "Karakeep API key — 'ak2_', a 20-character hex key id, '_' and a"
+        " 32-character hex secret. Authenticates the Karakeep API, CLI, browser"
+        " extension and mobile apps with the key's scopes."
+    ),
+    provider="karakeep",
+    severity="high",
+    # Prefix, widths and lowercase-hex alphabet per the vendor's generator.
+    # Source: https://github.com/karakeep-app/karakeep/blob/main/packages/trpc/auth.ts
+    regex=re.compile(
+        r"(?<![A-Za-z0-9_-])"
+        r"(?P<secret>ak2_[0-9a-f]{20}_[0-9a-f]{32})"
+        r"(?![A-Za-z0-9_-])",
+        re.ASCII,
+    ),
+    confidence_base=0.95,
+    entropy_threshold=0.0,  # 'ak2_' prefix + two fixed-width hex segments
+    context_keywords=[
+        "karakeep",
+        "KARAKEEP_API_KEY",
+        "hoarder",
+        "HOARDER_API_KEY",
+        "api_key",
+        "Authorization",
+    ],
+    known_test_values={
+        # Single-character masks. Built by concatenation so no contiguous
+        # key-shaped literal sits in source.
+        "ak" + "2_" + fill * 20 + "_" + fill * 32
+        for fill in ("0", "a", "f")
+    },
+    recommendation=(
+        "Delete or regenerate this API key in Karakeep (User Settings > API"
+        " Keys), then update the CLI, extension or integration that uses it"
+        " (KARAKEEP_API_KEY). Review the account for unexpected changes."
+    ),
+    tags=["devops", "self-hosted", "karakeep"],
+)
+
+
 register(
     # Part 2.1 — DevOps / CI-CD / Observability
     DATABRICKS_API_TOKEN,
@@ -5018,4 +5072,7 @@ register(
     # 2026-12-21 — Socket API token ('sktsec_' + 44 base64url + '_api' /
     # '_agent'; per the vendor's own socket-patch token-shape validator).
     SOCKET_API_TOKEN,
+    # 2027-01-01 — Karakeep API key ('ak2_' + 20 hex + '_' + 32 hex; per the
+    # vendor's own generator; legacy 'ak1_' not matched).
+    KARAKEEP_API_KEY,
 )
